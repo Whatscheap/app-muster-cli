@@ -1,0 +1,209 @@
+{
+  "generatedBy": "packages/fastlane-plugin/scripts/errors.ts",
+  "codes": {
+    "token-missing": {
+      "meaning": "No upload token: set APP_MUSTER_UPLOAD_TOKEN, pass api_token, or let the CI job have an OpenID Connect token.",
+      "fix": "Create a token in Integrations › Upload tokens and put it in a CI secret named APP_MUSTER_UPLOAD_TOKEN, or allow OpenID Connect in the job (GitHub: permissions: id-token: write)."
+    },
+    "token-malformed": {
+      "meaning": "That isn't an App Muster upload token: it was cut or mistyped.",
+      "fix": "Copy the whole token into the CI secret again, or create a new one."
+    },
+    "token-unknown": {
+      "meaning": "No workspace has this token.",
+      "fix": "Create a token in Integrations › Upload tokens and put it in the CI secret."
+    },
+    "token-revoked": {
+      "meaning": "The token was revoked.",
+      "fix": "Create a new token and put it in the CI secret."
+    },
+    "token-expired": {
+      "meaning": "The token expired.",
+      "fix": "Create a new token and put it in the CI secret."
+    },
+    "workspace-suspended": {
+      "meaning": "The workspace is suspended, so its tokens upload nothing.",
+      "fix": "Contact support."
+    },
+    "bad-request": {
+      "meaning": "The request isn't what the API takes.",
+      "fix": "Check the call against the API description (/api/v1/openapi.json)."
+    },
+    "too-large": {
+      "meaning": "The file is over the most an upload takes: 4.995 GiB in one PUT, 16 GiB in parts.",
+      "fix": "Leave debug symbols and unused assets out of the build, or send it in parts (up to 16 GiB)."
+    },
+    "oidc-invalid": {
+      "meaning": "The CI's OpenID Connect token isn't valid: its signature, issuer, audience or expiry.",
+      "fix": "Ask the CI for a token with the audience app-muster, in the same job, just before the upload."
+    },
+    "oidc-refused": {
+      "meaning": "The CI run can't upload without a token: the repository, its branch or the workflow isn't one that may.",
+      "fix": "Upload from the default branch, a protected branch or a tag of a repository connected to App Muster, with uploads without a token on."
+    },
+    "app-not-allowed": {
+      "meaning": "This credential uploads only the apps of its repository, and this build isn't one, or didn't say which it is.",
+      "fix": "Declare the bundleId of an app whose code is in the repository (Repositories ties a brand to its app), or upload with an upload token."
+    },
+    "not-your-upload": {
+      "meaning": "Another token or CI run started this upload.",
+      "fix": "Declare the build again: it starts its own."
+    },
+    "upload-expired": {
+      "meaning": "The upload ran out of time (24 hours).",
+      "fix": "Declare the build again."
+    },
+    "part-mismatch": {
+      "meaning": "The part's bytes aren't the SHA-256 declared for it: it changed on the way.",
+      "fix": "Send the part again."
+    },
+    "part-too-large": {
+      "meaning": "The part isn't the length its number has.",
+      "fix": "Send each part at the declared part size, the last one with what is left."
+    },
+    "two-factor-required": {
+      "meaning": "The token's person has no two-factor authentication, which the workspace asks of them.",
+      "fix": "Turn on two-factor authentication in App Muster, then try again."
+    },
+    "too-many-uploads": {
+      "meaning": "The workspace has as many builds waiting for their files as it may: 200 in all, 20 of them in parts (64 GiB).",
+      "fix": "Finish or abort those uploads, or wait for them to expire (24 hours)."
+    },
+    "storage-full": {
+      "meaning": "The workspace keeps as many builds held or waiting for their files as its plan takes.",
+      "fix": "Send the builds held to the stores in a release, let some expire, or upgrade in Settings › Plan & billing."
+    },
+    "rate-limited": {
+      "meaning": "Too many tries from this address or account.",
+      "fix": "Wait the time in Retry-After, then try again."
+    },
+    "part-in-progress": {
+      "meaning": "Another request is sending this part now.",
+      "fix": "Wait the time in Retry-After, then send the part again if the build still lists it as missing."
+    },
+    "parts-missing": {
+      "meaning": "Not every part of the file was sent yet.",
+      "fix": "Send the parts the declare call lists as missing, then complete again."
+    },
+    "not-found": {
+      "meaning": "There is no such upload in this workspace.",
+      "fix": "Use the id the declare call answered with, and a token of the same workspace."
+    },
+    "unknown-app": {
+      "meaning": "No app in the workspace has this bundle ID or package name on this platform.",
+      "fix": "Add the app to App Muster, or check the bundle ID the build was made with."
+    },
+    "build-taken": {
+      "meaning": "Another file was uploaded with this build number.",
+      "fix": "Raise the build number (CFBundleVersion or versionCode) and build again."
+    },
+    "not-above-live": {
+      "meaning": "The version or build number isn't above the one live in the store, so the store can never take it.",
+      "fix": "Raise the version (iOS) or the version code (Android) above the live one and build again."
+    },
+    "not-uploaded": {
+      "meaning": "The file wasn't uploaded to the URL, or the URL expired first.",
+      "fix": "PUT the file to the upload URL before calling complete; declare again for a new URL."
+    },
+    "size-mismatch": {
+      "meaning": "The uploaded file isn't the size that was declared.",
+      "fix": "Declare the exact size of the file you upload."
+    },
+    "md5-mismatch": {
+      "meaning": "The uploaded file's MD5 isn't the one that was declared: it changed on the way.",
+      "fix": "Upload the file again."
+    },
+    "identity-mismatch": {
+      "meaning": "The file's bundle ID, version or build number isn't what was declared.",
+      "fix": "Declare what the build says, or build again with the right values."
+    },
+    "no-brand": {
+      "meaning": "The app isn't part of a brand set up in App Muster, so it has no Prepare for review to take screenshots.",
+      "fix": "Upload screenshots for apps added with Add app. Change the screenshots of an app already in the stores in the store’s console."
+    },
+    "no-screenshots": {
+      "meaning": "None of the files is a screenshot in the store listing's language.",
+      "fix": "Upload the folder Maestro or fastlane wrote, with the screenshots in a folder named after the listing’s language, such as en-US."
+    },
+    "not-a-screenshot": {
+      "meaning": "A file named as a PNG or JPEG isn't one.",
+      "fix": "Upload the files the tool wrote, unchanged."
+    },
+    "wrong-size": {
+      "meaning": "A screenshot isn't a size its store takes.",
+      "fix": "Capture on a simulator App Store Connect lists in its screenshot specifications, or an Android phone screen of 320 to 3,840 px a side."
+    },
+    "too-many-screenshots": {
+      "meaning": "A size has more screenshots than its store takes: 10 for each App Store size, 8 for Google Play phones.",
+      "fix": "Take fewer screens in the flow, or delete the extra files before the upload."
+    },
+    "image-too-large": {
+      "meaning": "A screenshot is over 25 MiB, the most one capture takes.",
+      "fix": "Upload the PNG or JPEG the simulator or emulator wrote, at its own size."
+    },
+    "not-set-up": {
+      "meaning": "Uploads aren't set up on this server.",
+      "fix": "Contact support."
+    },
+    "try-again": {
+      "meaning": "Something failed on our side before the call finished. The upload is kept.",
+      "fix": "Call again in a minute."
+    },
+    "not-a-zip": {
+      "meaning": "The file isn't a ZIP archive, so it isn't an IPA or an AAB.",
+      "fix": "Upload the .ipa Xcode exports or the .aab `./gradlew bundleRelease` writes, not an .app folder or an .xcarchive."
+    },
+    "zip64-invalid": {
+      "meaning": "The archive's ZIP64 records are missing or point outside the file.",
+      "fix": "Export the build again: the file was damaged or cut short."
+    },
+    "too-many-entries": {
+      "meaning": "The archive lists more files than an app build has.",
+      "fix": "Check that the file is the exported build and not a folder of builds zipped together."
+    },
+    "entry-too-large": {
+      "meaning": "Info.plist or the manifest is far larger than an app ever has.",
+      "fix": "Export the build again with Xcode or Gradle."
+    },
+    "entry-corrupt": {
+      "meaning": "Info.plist or the manifest doesn't unpack to what the archive says.",
+      "fix": "Upload the file again: it was damaged on the way."
+    },
+    "unsupported-compression": {
+      "meaning": "The archive is encrypted or uses a compression method the stores don't take.",
+      "fix": "Let Xcode or Gradle write the archive; don't zip it again with other tools."
+    },
+    "path-invalid": {
+      "meaning": "A file in the archive has an absolute path or climbs out with \"../\".",
+      "fix": "Let Xcode or Gradle write the archive; don't zip it again with other tools."
+    },
+    "no-info-plist": {
+      "meaning": "There is no Payload/<App>.app/Info.plist, so this isn't an iOS app archive.",
+      "fix": "Upload the .ipa Xcode exports (Distribute App) or `xcodebuild -exportArchive` writes."
+    },
+    "plist-invalid": {
+      "meaning": "The app's Info.plist can't be read, or lacks the bundle ID, version or build number.",
+      "fix": "Set CFBundleIdentifier, CFBundleShortVersionString and CFBundleVersion on the app target and build again."
+    },
+    "no-manifest": {
+      "meaning": "There is no base/manifest/AndroidManifest.xml, so this isn't an Android App Bundle. An APK isn't one.",
+      "fix": "Upload the .aab `./gradlew bundleRelease` writes."
+    },
+    "manifest-invalid": {
+      "meaning": "The bundle's manifest can't be read, or lacks the package, versionCode or versionName.",
+      "fix": "Set applicationId, versionCode and versionName in the app module's Gradle file and build again."
+    },
+    "read-failed": {
+      "meaning": "The file couldn't be read to the end.",
+      "fix": "Upload the file again."
+    },
+    "network": {
+      "meaning": "App Muster didn't answer.",
+      "fix": "Check the network and api_url, then run the lane again."
+    },
+    "bad-answer": {
+      "meaning": "App Muster's answer couldn't be read.",
+      "fix": "Run the lane again in a minute. If it keeps failing, contact support."
+    }
+  }
+}

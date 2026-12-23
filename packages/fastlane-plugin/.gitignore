@@ -1,0 +1,6 @@
+Gemfile.lock
+test-lane/Gemfile.lock
+test-lane/fastlane/report.xml
+test-lane/fastlane/README.md
+*.gem
+.bundle

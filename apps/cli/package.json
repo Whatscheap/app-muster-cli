@@ -1,0 +1,34 @@
+{
+  "name": "@app-muster/cli",
+  "version": "1.0.0",
+  "description": "Upload iOS and Android builds and store screenshots to App Muster from a Mac or any CI, and check builds against the stores' policy deadlines.",
+  "keywords": [
+    "app-muster",
+    "app-store",
+    "google-play",
+    "ios",
+    "android",
+    "ipa",
+    "aab",
+    "ci"
+  ],
+  "homepage": "https://appmuster.com/docs/releases/upload-from-your-ci#upload-with-the-cli",
+  "license": "MIT",
+  "author": "App Muster",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Whatscheap/app-muster-cli.git",
+    "directory": "apps/cli"
+  },
+  "type": "module",
+  "bin": {
+    "appmuster": "dist/appmuster.js"
+  },
+  "files": [
+    "dist/appmuster.js",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20.12"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "app-muster-cli",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "workspaces": [
+    "apps/cli",
+    "packages/build-identity",
+    "packages/domain"
+  ],
+  "scripts": {
+    "build": "node apps/cli/scripts/build.mjs",
+    "typecheck": "tsc6 --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "typescript": "npm:@typescript/typescript6@6.0.2"
+  }
+}

@@ -1,0 +1,13 @@
+source('https://rubygems.org')
+
+# The plugin template's development gems, without pry and simplecov; webmock for the HTTP calls. RuboCop at the
+# version fastlane 2.242 asks plugins for (Fastlane::RUBOCOP_REQUIREMENT).
+gem 'fastlane', '>= 2.242.0'
+gem 'rake'
+gem 'rspec', '~> 3.13'
+gem 'rubocop', '1.91.0'
+gem 'rubocop-performance'
+gem 'rubocop-require_tools'
+gem 'webmock', '~> 3.25'
+
+gemspec
