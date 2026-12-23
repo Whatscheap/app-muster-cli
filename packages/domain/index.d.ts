@@ -4,6 +4,7 @@ type IsoDate = string;
 type Store = "apple" | "google";
 type Platform = "ios" | "android";
 type Status = "ok" | "warn" | "crit" | "wait" | "none";
+type RequirementPlace = "android-vitals";
 type DeadlineCondition = {
     kind: "account";
     accountKind: "organization" | "individual";
@@ -49,6 +50,7 @@ interface DeadlineDefinition {
     appliesByDefault: boolean;
     appliesWhen?: DeadlineCondition[];
     check?: DeadlineCheck;
+    place?: RequirementPlace;
     finding: {
         kind: "policy-deadline" | "compliance-question";
         title: string;
@@ -148,7 +150,7 @@ type CheckedBuild = {
     problem: "unreadable" | "no-decompression";
     message?: string;
 };
-type PublicDeadline = Pick<DeadlineDefinition, "id" | "store" | "platform" | "title" | "date" | "summary" | "url" | "hurtsLiveApps" | "appliesByDefault" | "appliesWhen" | "check">;
+type PublicDeadline = Pick<DeadlineDefinition, "id" | "store" | "platform" | "title" | "date" | "summary" | "url" | "hurtsLiveApps" | "appliesByDefault" | "appliesWhen" | "check" | "place">;
 declare function publicDeadlinesFrom(body: unknown): PublicDeadline[] | null;
 type ReadinessQuestionId = "needs-login" | "can-sign-up" | "deletes-in-app" | "sells-digital" | "many-brands" | "new-personal-play";
 type ReadinessAnswer = "yes" | "no" | "not-sure";
@@ -203,7 +205,6 @@ type ReadinessExitCode = (typeof READINESS_EXIT)[keyof typeof READINESS_EXIT];
 declare function readinessExitCode(report: ReadinessReport): ReadinessExitCode;
 declare const UPLOAD_PART_BYTES: number;
 declare const MULTIPART_FROM_BYTES: number;
-declare const MAX_PARTS_UPLOAD_BYTES: number;
 declare function partLength(fileSize: number, partSize: number, n: number): number;
 declare function uploadTokenFormatProblem(value: string | null | undefined): "token-missing" | "token-malformed" | null;
 declare const UPLOAD_ERRORS: {
@@ -245,7 +246,7 @@ declare const UPLOAD_ERRORS: {
     readonly "too-large": {
         readonly status: 413;
         readonly meaning: "The file is over the most an upload takes: 4.995 GiB in one PUT, 16 GiB in parts.";
-        readonly fix: "Leave debug symbols and unused assets out of the build, or send it with the CLI, which sends large files in parts." | "Leave debug symbols and unused assets out of the build, or send it in parts (up to 16 GiB).";
+        readonly fix: "Leave debug symbols and unused assets out of the build, or send it with the CLI, which sends large files in parts.";
     };
     readonly "oidc-invalid": {
         readonly status: 401;
@@ -395,5 +396,5 @@ declare const UPLOAD_ERRORS: {
 };
 declare const CI_OIDC_AUDIENCE = "app-muster";
 declare const GITLAB_ID_TOKEN_VARIABLE = "APP_MUSTER_ID_TOKEN";
-export { BUILD_READ_ERRORS, CI_OIDC_AUDIENCE, GITLAB_ID_TOKEN_VARIABLE, MAX_PARTS_UPLOAD_BYTES, MULTIPART_FROM_BYTES, READINESS_EXIT, READINESS_QUESTIONS, READINESS_RESULT_LABEL, UPLOAD_ERRORS, UPLOAD_PART_BYTES, partLength, publicDeadlinesFrom, readinessExitCode, readinessReport, uploadTokenFormatProblem };
+export { BUILD_READ_ERRORS, CI_OIDC_AUDIENCE, GITLAB_ID_TOKEN_VARIABLE, MULTIPART_FROM_BYTES, READINESS_EXIT, READINESS_QUESTIONS, READINESS_RESULT_LABEL, UPLOAD_ERRORS, UPLOAD_PART_BYTES, partLength, publicDeadlinesFrom, readinessExitCode, readinessReport, uploadTokenFormatProblem };
 export type { BuildFacts, BuildIdentity, BuildReadErrorCode, CheckedBuild, Platform, PublicDeadline, ReadinessAnswer, ReadinessAnswers, ReadinessOutcome, ReadinessQuestionId, ReadinessReport };

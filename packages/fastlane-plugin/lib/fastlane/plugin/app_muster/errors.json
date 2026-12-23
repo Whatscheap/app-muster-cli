@@ -31,7 +31,7 @@
     },
     "too-large": {
       "meaning": "The file is over the most an upload takes: 4.995 GiB in one PUT, 16 GiB in parts.",
-      "fix": "Leave debug symbols and unused assets out of the build, or send it in parts (up to 16 GiB)."
+      "fix": "Leave debug symbols and unused assets out of the build, or send it with the CLI, which sends large files in parts."
     },
     "oidc-invalid": {
       "meaning": "The CI's OpenID Connect token isn't valid: its signature, issuer, audience or expiry.",

@@ -180,16 +180,6 @@ const COMPLIANCE_QUESTIONS = [
     ...PRIVACY_TYPES.flatMap(([group, types]) => types.map((text) => ({ id: `app-privacy.${slug(text)}`, sheet: "app-privacy", store: "apple", delivery: "console", group, text, options: PRIVACY_OPTIONS, defaultValue: "not-collected" }))),
     ...PLAY_DECLARATION_QUESTIONS
 ];
-function compareVersions(a, b) {
-    const [pa, pb] = [versionParts(a), versionParts(b)];
-    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-        const d = (pa[i] ?? 0) - (pb[i] ?? 0);
-        if (d !== 0)
-            return d;
-    }
-    return 0;
-}
-const versionParts = (v) => v.split(".").map((part) => Number(/\d+/.exec(part)?.[0] ?? 0));
 const CAPTURE_MAX_BYTES = 25 * 1024 * 1024;
 const APPLE_CATEGORIES = [
     { id: "HEALTH_AND_FITNESS", label: "Health & Fitness" },
@@ -231,6 +221,17 @@ const GOOGLE_CATEGORIES = [
     { id: "FINANCE", label: "Finance" },
     { id: "BOOKS_AND_REFERENCE", label: "Books & Reference" }
 ];
+const PLAY_CONSOLE_URL = "https://play.google.com/console";
+function compareVersions(a, b) {
+    const [pa, pb] = [versionParts(a), versionParts(b)];
+    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+        const d = (pa[i] ?? 0) - (pb[i] ?? 0);
+        if (d !== 0)
+            return d;
+    }
+    return 0;
+}
+const versionParts = (v) => v.split(".").map((part) => Number(/\d+/.exec(part)?.[0] ?? 0));
 const OLDER_LEVELS = { INFREQUENT_OR_MILD: "INFREQUENT", FREQUENT_OR_INTENSE: "FREQUENT" };
 const ageRatingValue = (raw) => OLDER_LEVELS[raw] ?? raw;
 function ageRatingValues(declaration) {
@@ -259,6 +260,10 @@ const DEADLINE_CHECK_TYPES = [
     { type: "play-vitals-below", label: "Crash or ANR rate", platform: "android", example: { type: "play-vitals-below", metric: "crash", percent: 1.09 } }
 ];
 const VITALS_METRIC_LABEL = { crash: "User-perceived crash rate", anr: "User-perceived ANR rate" };
+const REQUIREMENT_PLACES = {
+    "android-vitals": { store: "google", label: "Android vitals", url: `${PLAY_CONSOLE_URL}/developers/app/vitals/metrics/overview` }
+};
+const placeOf = (def) => !def.check && def.place && REQUIREMENT_PLACES[def.place]?.store === def.store ? def.place : void 0;
 const deadlineCheckInfo = (type) => DEADLINE_CHECK_TYPES.find((t) => t.type === type);
 const refusesSubmissions = (def) => !def.hurtsLiveApps && !!def.check && !!deadlineCheckInfo(def.check.type)?.refusedBy?.[def.store];
 const permissionName = (p) => p.trim().replace(/^android\.permission\./, "");
@@ -428,12 +433,9 @@ const BUILD_READ_ERRORS = {
         fix: "Upload the file again."
     }
 };
-const CI_OIDC_AUDIENCE = "app-muster";
-const GITLAB_ID_TOKEN_VARIABLE = "APP_MUSTER_ID_TOKEN";
 const MIB = 1024 ** 2;
 const UPLOAD_PART_BYTES = 32 * MIB;
 const MULTIPART_FROM_BYTES = 64 * MIB;
-const MAX_PARTS_UPLOAD_BYTES = 16 * 1024 ** 3;
 const MAX_PENDING_UPLOADS = 200;
 const MAX_PENDING_PARTS_BUILDS = 20;
 const MAX_PENDING_PARTS_BYTES = 64 * 1024 ** 3;
@@ -487,7 +489,7 @@ const UPLOAD_ERRORS = {
     "token-expired": { status: 401, meaning: "The token expired.", fix: "Create a new token and put it in the CI secret." },
     "workspace-suspended": { status: 403, meaning: "The workspace is suspended, so its tokens upload nothing.", fix: "Contact support." },
     "bad-request": { status: 400, meaning: "The request isn't what the API takes.", fix: "Check the call against the API description (/api/v1/openapi.json)." },
-    "too-large": { status: 413, meaning: "The file is over the most an upload takes: 4.995 GiB in one PUT, 16 GiB in parts.", fix: "Leave debug symbols and unused assets out of the build, or send it in parts (up to 16 GiB)." },
+    "too-large": { status: 413, meaning: "The file is over the most an upload takes: 4.995 GiB in one PUT, 16 GiB in parts.", fix: "Leave debug symbols and unused assets out of the build, or send it with the CLI, which sends large files in parts." },
     "oidc-invalid": { status: 401, meaning: "The CI's OpenID Connect token isn't valid: its signature, issuer, audience or expiry.", fix: "Ask the CI for a token with the audience app-muster, in the same job, just before the upload." },
     "oidc-refused": { status: 403, meaning: "The CI run can't upload without a token: the repository, its branch or the workflow isn't one that may.", fix: "Upload from the default branch, a protected branch or a tag of a repository connected to App Muster, with uploads without a token on." },
     "app-not-allowed": { status: 403, meaning: "This credential uploads only the apps of its repository, and this build isn't one, or didn't say which it is.", fix: "Declare the bundleId of an app whose code is in the repository (Repositories ties a brand to its app), or upload with an upload token." },
@@ -529,6 +531,7 @@ const READINESS_RESULT_LABEL = {
 };
 const buildPlatform = (build) => "identity" in build ? build.identity.platform : build.platform;
 function publicDeadline(def) {
+    const place = placeOf(def);
     return {
         id: def.id,
         store: def.store,
@@ -540,7 +543,8 @@ function publicDeadline(def) {
         ...def.hurtsLiveApps ? { hurtsLiveApps: true } : {},
         appliesByDefault: def.appliesByDefault,
         ...def.appliesWhen?.length ? { appliesWhen: def.appliesWhen } : {},
-        ...def.check ? { check: def.check } : {}
+        ...def.check ? { check: def.check } : {},
+        ...place ? { place } : {}
     };
 }
 const isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -707,4 +711,6 @@ function readinessExitCode(report) {
         return READINESS_EXIT.notChecked;
     return READINESS_EXIT.ok;
 }
-export { BUILD_READ_ERRORS, CI_OIDC_AUDIENCE, GITLAB_ID_TOKEN_VARIABLE, MAX_PARTS_UPLOAD_BYTES, MULTIPART_FROM_BYTES, READINESS_EXIT, READINESS_QUESTIONS, READINESS_RESULT_LABEL, UPLOAD_ERRORS, UPLOAD_PART_BYTES, partLength, publicDeadlinesFrom, readinessExitCode, readinessReport, uploadTokenFormatProblem };
+const CI_OIDC_AUDIENCE = "app-muster";
+const GITLAB_ID_TOKEN_VARIABLE = "APP_MUSTER_ID_TOKEN";
+export { BUILD_READ_ERRORS, CI_OIDC_AUDIENCE, GITLAB_ID_TOKEN_VARIABLE, MULTIPART_FROM_BYTES, READINESS_EXIT, READINESS_QUESTIONS, READINESS_RESULT_LABEL, UPLOAD_ERRORS, UPLOAD_PART_BYTES, partLength, publicDeadlinesFrom, readinessExitCode, readinessReport, uploadTokenFormatProblem };

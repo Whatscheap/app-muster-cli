@@ -3,16 +3,17 @@
  * `check_elf_alignment.sh` reads with `objdump -p` (https://developer.android.com/guide/practices/page-sizes). A library
  * works with 16 KB memory pages when every PT_LOAD segment is aligned to 2^14 bytes or more.
  *
- *   ELF header   e_ident[4] class (1: 32-bit, 2: 64-bit), e_ident[5] data (1: little-endian, 2: big-endian)
- *                64-bit: e_phoff u64 @0x20, e_phentsize u16 @0x36, e_phnum u16 @0x38
- *                32-bit: e_phoff u32 @0x1c, e_phentsize u16 @0x2a, e_phnum u16 @0x2c
- *   Program hdr  p_type u32 @0; p_align u64 @0x30 (64-bit) or u32 @0x1c (32-bit). PT_LOAD = 1.
+ *   ELF header   e_ident[4] class (2: 64-bit), e_ident[5] data (1: little-endian), e_phoff u64 @0x20,
+ *                e_phentsize u16 @0x36, e_phnum u16 @0x38
+ *   Program hdr  p_type u32 @0 (PT_LOAD = 1), p_flags u32 @4, p_vaddr u64 @0x10, p_memsz u64 @0x28, p_align u64 @0x30
+ *
+ * Android's 64-bit libraries, the only ones this concerns, are all little-endian.
  *
  * The guide has the RELRO rule (PT_GNU_RELRO) beside it, a check of its own: when it shares a writable LOAD segment with
  * data after it, its end (p_vaddr + p_memsz) should be 16 KB aligned too.
  */
 
-/** Bytes that hold either kind of ELF header. */
+/** The ELF header's bytes. */
 export const ELF_HEADER_SIZE = 64
 
 /** What we read first: the header and, in the libraries linkers write, the program headers right after it. */
@@ -25,8 +26,6 @@ export const PAGE_16KB = 16384
 const MAX_HEADERS_END = 64 * 1024
 
 interface Layout {
-  is64: boolean
-  little: boolean
   phoff: number
   phentsize: number
   phnum: number
@@ -34,17 +33,14 @@ interface Layout {
 
 function layout(head: Uint8Array): Layout | null {
   if (head.length < ELF_HEADER_SIZE || head[0] !== 0x7f || head[1] !== 0x45 || head[2] !== 0x4c || head[3] !== 0x46) return null
-  const is64 = head[4] === 2
-  if (!is64 && head[4] !== 1) return null
-  if (head[5] !== 1 && head[5] !== 2) return null
-  const little = head[5] === 1
+  if (head[4] !== 2 || head[5] !== 1) return null
   const view = new DataView(head.buffer, head.byteOffset, head.byteLength)
-  const phoff = is64 ? Number(view.getBigUint64(0x20, little)) : view.getUint32(0x1c, little)
-  const phentsize = view.getUint16(is64 ? 0x36 : 0x2a, little)
-  const phnum = view.getUint16(is64 ? 0x38 : 0x2c, little)
+  const phoff = Number(view.getBigUint64(0x20, true))
+  const phentsize = view.getUint16(0x36, true)
+  const phnum = view.getUint16(0x38, true)
   // 0xffff: the count is in the first section header instead, which no library we read needs.
-  if (phnum === 0 || phnum === 0xffff || phentsize < (is64 ? 56 : 32)) return null
-  return { is64, little, phoff, phentsize, phnum }
+  if (phnum === 0 || phnum === 0xffff || phentsize < 56) return null
+  return { phoff, phentsize, phnum }
 }
 
 /** How many bytes from the start hold the program headers; null when it isn't an ELF file we can read. */
@@ -68,22 +64,17 @@ interface Segment {
   align: number
 }
 
-/**
- * Every program header: p_type @0 in both; 64-bit p_flags @4, p_vaddr @0x10, p_memsz @0x28, p_align @0x30; 32-bit
- * p_vaddr @8, p_memsz @0x14, p_flags @0x18, p_align @0x1c. Null when it isn't an ELF file we can read.
- */
+/** Every program header; null when it isn't an ELF file we can read. */
 function segments(bytes: Uint8Array): Segment[] | null {
   const l = layout(bytes)
   const end = programHeadersEnd(bytes)
   if (!l || end === null || end > bytes.length) return null
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-  const word = (at: number) => (l.is64 ? Number(view.getBigUint64(at, l.little)) : view.getUint32(at, l.little))
+  const word = (at: number) => Number(view.getBigUint64(at, true))
   const out: Segment[] = []
   for (let i = 0; i < l.phnum; i++) {
     const at = l.phoff + i * l.phentsize
-    const segment = l.is64
-      ? { type: view.getUint32(at, l.little), flags: view.getUint32(at + 4, l.little), vaddr: word(at + 0x10), memsz: word(at + 0x28), align: word(at + 0x30) }
-      : { type: view.getUint32(at, l.little), flags: view.getUint32(at + 0x18, l.little), vaddr: word(at + 8), memsz: word(at + 0x14), align: word(at + 0x1c) }
+    const segment = { type: view.getUint32(at, true), flags: view.getUint32(at + 4, true), vaddr: word(at + 0x10), memsz: word(at + 0x28), align: word(at + 0x30) }
     if (![segment.vaddr, segment.memsz, segment.align, segment.vaddr + segment.memsz].every(Number.isSafeInteger)) return null
     out.push(segment)
   }

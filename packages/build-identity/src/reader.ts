@@ -1,5 +1,5 @@
 import type { BuildReadErrorCode } from '@wlm/domain'
-import { BuildReadError, fail } from './errors.ts'
+import { fail } from './errors.ts'
 
 /**
  * Random access to a file that may be far away: R2 `get(key, { range })` in the Worker, a file handle in the CLI, a
@@ -25,7 +25,6 @@ export async function readExact(reader: RangeReader, offset: number, length: num
     try {
       chunk = await reader.read(offset + filled, length - filled)
     } catch (error) {
-      if (error instanceof BuildReadError) throw error
       fail('read-failed', `Reading bytes ${offset + filled} to ${offset + length} failed: ${error instanceof Error ? error.message : String(error)}`)
     }
     if (chunk.length === 0) fail('read-failed', `The file ended at byte ${offset + filled}, before byte ${offset + length}.`)

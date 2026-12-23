@@ -1,5 +1,5 @@
 import { utf8 } from './bytes.ts'
-import { fail, LIMITS } from './errors.ts'
+import { fail } from './errors.ts'
 
 function bad(why: string): never {
   return fail('plist-invalid', `Info.plist (XML) ${why}.`)
@@ -61,7 +61,7 @@ const SCALARS = new Set(['string', 'integer', 'real', 'date', 'data'])
 
 /**
  * The string values of `keys` in an XML plist's top dictionary. Values that are numbers are given as their text; any
- * other kind (dict, array, true, false) counts as missing and is skipped, up to `LIMITS.plistDepth` deep.
+ * other kind (dict, array, true, false) counts as missing and is skipped.
  */
 export function readXmlPlist(bytes: Uint8Array, keys: readonly string[]): Record<string, string | undefined> {
   const stream = tokens(utf8(bytes))
@@ -94,7 +94,6 @@ export function readXmlPlist(bytes: Uint8Array, keys: readonly string[]): Record
       const token = next()
       if (token.kind === 'open' && !token.empty) depth++
       else if (token.kind === 'close') depth--
-      if (depth > LIMITS.plistDepth) bad(`nests deeper than ${LIMITS.plistDepth}`)
     }
   }
 
@@ -115,9 +114,9 @@ export function readXmlPlist(bytes: Uint8Array, keys: readonly string[]): Record
     const valueOpen = value as Token & { kind: 'open' }
     if (SCALARS.has(valueOpen.name) && !valueOpen.empty) {
       const text = textUntil(valueOpen.name)
-      if (wanted.has(key) && !(key in found)) found[key] = valueOpen.name === 'string' ? text : text.trim()
+      if (wanted.has(key)) found[key] = valueOpen.name === 'string' ? text : text.trim()
     } else {
-      if (SCALARS.has(valueOpen.name) && wanted.has(key) && !(key in found)) found[key] = ''
+      if (SCALARS.has(valueOpen.name) && wanted.has(key)) found[key] = ''
       skip(valueOpen)
     }
   }

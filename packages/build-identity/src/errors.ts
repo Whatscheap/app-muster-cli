@@ -26,6 +26,4 @@ export const LIMITS = {
   centralDirectory: 32 * 1024 * 1024,
   /** Bytes of Info.plist or the manifest, packed or unpacked. */
   entryBytes: 4 * 1024 * 1024,
-  /** Nesting of XML plist elements skipped over. (Binary plists and the manifest are read at a fixed depth.) */
-  plistDepth: 32,
 } as const

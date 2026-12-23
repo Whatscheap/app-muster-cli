@@ -64,7 +64,6 @@ async function endRecord(reader: RangeReader): Promise<{ bytes: Uint8Array; offs
 async function directory(reader: RangeReader): Promise<Directory> {
   const end = await endRecord(reader)
   const eocd = end.bytes
-  if (u16(eocd, 4) !== 0 || u16(eocd, 6) !== 0) fail('not-a-zip', 'The archive spans several disks.')
   const plain: Directory = { total: u16(eocd, 10), size: u32(eocd, 12), offset: u32(eocd, 16), end: end.offset }
   const needs64 = plain.total === U16_MAX || plain.size === U32_MAX || plain.offset === U32_MAX
   const locatorOffset = end.offset - LOCATOR_SIZE
@@ -152,7 +151,6 @@ export async function readEntry(reader: RangeReader, entry: ZipEntry): Promise<U
   if (u32(header, 0) !== SIG.local) fail('not-a-zip', `"${entry.name}" has no local header where the file list says.`)
   const start = entry.localOffset + LOCAL_SIZE + u16(header, 26) + u16(header, 28)
   const packed = await readExact(reader, start, entry.compressedSize)
-  if (entry.method === 0 && entry.compressedSize !== entry.size) fail('entry-corrupt', `"${entry.name}" is stored, but its two sizes differ.`)
   const bytes = entry.method === 0 ? packed : await inflateRaw(packed, entry.size, entry.name)
   if (crc32(bytes) !== entry.crc32) fail('entry-corrupt', `"${entry.name}" doesn't match its checksum.`)
   return bytes

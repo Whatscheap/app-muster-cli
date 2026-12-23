@@ -1,6 +1,6 @@
 {
   "name": "@app-muster/cli",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Upload iOS and Android builds and store screenshots to App Muster from a Mac or any CI, and check builds against the stores' policy deadlines.",
   "keywords": [
     "app-muster",

@@ -83,7 +83,7 @@ export function readBinaryPlist(bytes: Uint8Array, keys: readonly string[]): Rec
   const found: Record<string, string | undefined> = {}
   for (let i = 0; i < entries; i++) {
     const key = scalar(refAt(start + i * refSize))
-    if (key === undefined || !wanted.has(key) || key in found) continue
+    if (key === undefined || !wanted.has(key)) continue
     found[key] = scalar(refAt(start + (entries + i) * refSize))
   }
   return found

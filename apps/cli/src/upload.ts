@@ -1,7 +1,7 @@
 import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { BuildReadError } from '@wlm/build-identity'
-import { MAX_PARTS_UPLOAD_BYTES, MULTIPART_FROM_BYTES, UPLOAD_ERRORS, UPLOAD_PART_BYTES, partLength, type BuildFacts, type BuildIdentity } from '@wlm/domain'
+import { MULTIPART_FROM_BYTES, UPLOAD_PART_BYTES, partLength, type BuildFacts, type BuildIdentity } from '@wlm/domain'
 import { PUT_ATTEMPTS, apiErrorOf as apiError, backoff, type Client } from './client.ts'
 import { configDir, type Env } from './credentials.ts'
 import { buildOf, digestsOf, rangeOf, streamOf } from './file.ts'
@@ -76,7 +76,6 @@ const START_AGAIN = new Set(['not-your-upload', 'upload-expired', 'parts-missing
 
 export async function uploadOne(client: Client, file: string, size: number, options: UploadOptions): Promise<FileResult> {
   const refused = (error: ApiError, exitCode: ExitCode = EXIT.refused): FileResult => ({ file, exitCode, error })
-  if (size > MAX_PARTS_UPLOAD_BYTES) return refused({ code: 'too-large', message: UPLOAD_ERRORS['too-large'].meaning })
   const platform = /\.aab$/i.test(file) ? 'android' : /\.ipa$/i.test(file) ? 'ios' : undefined
   let read
   try {
