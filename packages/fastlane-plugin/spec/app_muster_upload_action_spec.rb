@@ -113,6 +113,16 @@ describe Fastlane::Actions::AppMusterUploadAction do
       expect(builds.map { |build| [build['id'], build['state'], build['identity']['build']] }).to eq([%w[bld-1 held 290]])
     end
 
+    it 'says which version a release still waits for, and the lane goes on' do
+      stub_request(:post, declare_url).to_return(json(201, build_record('bld-1', 'awaiting-upload', 'upload' => upload_of('bld-1'))))
+      stub_request(:put, SpecWorld::R2_PUT).to_return(status: 200)
+      stub_request(:post, complete_url).to_return(json(200, build_record('bld-1', 'held', 'waitingRelease' => { 'version' => '3.5.1' })))
+      expect(FastlaneCore::UI).to receive(:important).once.with(/3\.5\.1/)
+      builds = run_lane("app_muster_upload(#{options}, file: #{file('harbor.aab').inspect})")
+      expect(builds.first).to include('state' => 'held', 'waitingRelease' => { 'version' => '3.5.1' })
+      expect(lane_context[:APP_MUSTER_BUILD_IDS]).to eq(['bld-1'])
+    end
+
     it 'takes the token and address from the environment, as a CI secret gives them' do
       accept_everything
       ENV['APP_MUSTER_UPLOAD_TOKEN'] = SpecWorld::OTHER_TOKEN

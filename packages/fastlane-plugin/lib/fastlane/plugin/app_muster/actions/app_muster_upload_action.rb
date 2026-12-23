@@ -171,6 +171,9 @@ module Fastlane
           build = result.build
           identity = build['identity'] ? "  #{build['identity']['bundleId']} #{build['identity']['version']} (#{build['identity']['build']})" : ''
           UI.success("#{name}  #{build['state']}#{identity}  #{build['url'] || build['id']}")
+          # The app's release waits for another version than this build's: nothing failed, so the lane goes on.
+          waiting = build.dig('waitingRelease', 'version')
+          UI.important("Release #{waiting} needs a #{waiting} build.") if waiting
         else
           UI.error(failure_line(name, result.error.code, result.error.message))
         end
@@ -238,7 +241,7 @@ module Fastlane
       end
 
       def self.return_value
-        'The builds App Muster took: one hash per file (id, state, platform, size, identity, url); with screenshots, the set (counts per size, locale, url)'
+        'The builds App Muster took: one hash per file (id, state, platform, size, identity, url, waitingRelease); with screenshots, the set (counts per size, locale, url)'
       end
 
       def self.example_code

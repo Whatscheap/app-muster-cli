@@ -34,6 +34,8 @@ export interface Build {
   identity?: Identity
   reason?: ApiError
   releaseId?: string
+  /** The release the build's app waits in, when it is of another version than the build. */
+  waitingRelease?: { version: string }
   sameAs?: string
   createdAt: string
   completedAt?: string

@@ -10,7 +10,7 @@ import { login, logout, whoami, type LoginIo } from './login.ts'
 import { openUrl } from './open.ts'
 import { uploadFolder, type FolderResult } from './screenshots.ts'
 import type { Sender } from './send.ts'
-import { EXIT, HELP, acceptedLine, exitOf, refusedLines, screenshotsLines, type ExitCode } from './output.ts'
+import { EXIT, HELP, acceptedLines, exitOf, refusedLines, screenshotsLines, type ExitCode } from './output.ts'
 import { uploadOne, verdict, type FileResult } from './upload.ts'
 import { API_URL_ENV, DEFAULT_API_URL, TOKEN_ENV, type Platform } from './v1.ts'
 
@@ -157,7 +157,7 @@ export async function run(argv: readonly string[], io: Io): Promise<ExitCode> {
 
   const report = (result: FileResult | FolderResult) => {
     if (json) io.stdout(`${JSON.stringify(result)}\n`)
-    else if ('build' in result && result.build && result.exitCode === EXIT.accepted) io.stdout(acceptedLine(basename(result.file), result.build))
+    else if ('build' in result && result.build && result.exitCode === EXIT.accepted) io.stdout(acceptedLines(basename(result.file), result.build))
     else if ('screenshots' in result && result.screenshots) io.stdout(screenshotsLines(basename(result.file), result.screenshots))
     else io.stderr(refusedLines(basename(result.file), result.error!))
   }

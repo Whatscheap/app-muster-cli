@@ -40,6 +40,8 @@ Which token a command uses: `--token`, else `APP_MUSTER_UPLOAD_TOKEN`, else the 
 
 `appmuster upload` reads the bundle ID, version and build number from the archive before anything is sent, prints the policy deadlines the build doesn't meet, each with its day (it uploads anyway), and declares the build. Up to 64 MiB it streams one presigned `PUT` via `node:http`; above, it sends 32 MiB parts to App Muster, each with its SHA-256 declared, one after another. A rerun sends only the parts App Muster doesn't have, from any computer; this computer also keeps the part hashes in `~/.config/appmuster/uploads` until the upload completes, so it doesn't read the file again. A 3 GiB upload stays under 200 MB of memory.
 
+A build of another version than the app's release waits for is accepted all the same: it stays in the app's pool, `  Release 3.5.1 needs a 3.5.1 build.` is printed under its line, and with `--json` the build has `waitingRelease`. `appmuster status` says it too, for as long as the release waits.
+
 `appmuster login` is OAuth 2.0 device authorization (RFC 8628): it shows a code, opens App Muster's **Sign in to the CLI** page (`--no-browser` prints the address), and polls until an Owner or Admin approves it. The token is that person's, listed as "CLI on <computer>", and stops working when they leave the workspace.
 
 ## Options
@@ -74,7 +76,7 @@ Which token a command uses: `--token`, else `APP_MUSTER_UPLOAD_TOKEN`, else the 
 
 | Code | Meaning |
 |---|---|
-| `0` | Accepted (`held`, `claimed`, `sending`, `in-store`), uploaded with `--no-wait`, a screenshot folder `done`; `check`: nothing fails. |
+| `0` | Accepted (`held`, `claimed`, `sending`, `in-store`), uploaded with `--no-wait`, a screenshot folder `done`; `check`: nothing fails. Also a build of another version than the app's release waits for. |
 | `1` | Usage error (unknown command/flag or missing file). |
 | `2` | Refused by local archive checks or App Muster (`400`, `404`, `409`, `413`, `422`). |
 | `3` | Token, sign-in or workspace authorization failure (`401`, `403`, a malformed token, a denied or expired code). Stops remaining files. |

@@ -50,6 +50,8 @@ Each file's bundle ID, version and build number are read on the CI machine and d
 
 The lane fails when App Muster refuses a build or a screenshot folder, naming the code and the fix. `lane_context[SharedValues::APP_MUSTER_BUILD_IDS]` and `APP_MUSTER_BUILD_URLS` hold the builds it took, `APP_MUSTER_SCREENSHOTS_URL` where the screenshots are.
 
+A build of another version than the app's release waits for is taken all the same: the lane prints `Release 3.5.1 needs a 3.5.1 build.` and goes on, and the build's hash in what the action returns has `waitingRelease`.
+
 ## Install
 
 Not on RubyGems yet. Until then, take it from its repository in `fastlane/Pluginfile`:

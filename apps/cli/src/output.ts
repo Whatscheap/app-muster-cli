@@ -48,9 +48,11 @@ export function fixOf(code: string): string {
   return CLI_FIXES[code] ?? table[code]?.fix ?? UNKNOWN_FIX
 }
 
-export function acceptedLine(name: string, build: Build): string {
+/** A build App Muster took, and under it the version its app's release still waits for, when that is another one. */
+export function acceptedLines(name: string, build: Build): string {
   const id = build.identity ? `  ${build.identity.bundleId} ${build.identity.version} (${build.identity.build})` : ''
-  return `✓ ${name}  ${build.state}${id}  ${build.url ?? build.id}\n`
+  const waiting = build.waitingRelease?.version
+  return `✓ ${name}  ${build.state}${id}  ${build.url ?? build.id}\n${waiting ? `  Release ${waiting} needs a ${waiting} build.\n` : ''}`
 }
 
 export function refusedLines(name: string, error: ApiError): string {
