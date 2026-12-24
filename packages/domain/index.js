@@ -11,10 +11,8 @@ function toUtc(day) {
 function daysBetween(from, to) {
     return Math.round((toUtc(to) - toUtc(from)) / DAY_MS);
 }
-function formatDayWithYear(day) {
-    const [y, m, d] = day.slice(0, 10).split("-").map(Number);
-    return `${MONTHS[m - 1]} ${d}, ${y}`;
-}
+const monthDay = (day) => `${MONTHS[Number(day.slice(5, 7)) - 1]} ${Number(day.slice(8, 10))}`;
+const formatDay = (day) => `${monthDay(day)}, ${day.slice(0, 4)}`;
 const YES_NO$1 = [
     { value: "false", label: "No" },
     { value: "true", label: "Yes" }
@@ -595,7 +593,7 @@ const READINESS_QUESTIONS = [
     { id: "deletes-in-app", text: "Can they delete their account in the app?", after: "can-sign-up" },
     { id: "sells-digital", text: "Does the app sell digital goods or subscriptions?" },
     { id: "many-brands", text: "Do you publish the same code for more than one brand?" },
-    { id: "new-personal-play", text: `Is the Google Play account a personal one made after ${formatDayWithYear(PLAY_PERSONAL_TESTING_CUTOFF)}?`, store: "google" }
+    { id: "new-personal-play", text: `Is the Google Play account a personal one made after ${formatDay(PLAY_PERSONAL_TESTING_CUTOFF)}?`, store: "google" }
 ];
 const asked = (q, stores, answers) => (!q.store || stores.includes(q.store)) && (!q.after || answers[q.after] === "yes");
 function askedQuestions(stores, answers) {
