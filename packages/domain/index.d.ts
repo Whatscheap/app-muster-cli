@@ -57,6 +57,12 @@ interface DeadlineDefinition {
         label?: string;
         detail: string;
     };
+    client?: ClientInstructions;
+}
+interface ClientInstructions {
+    title: string;
+    why: string;
+    steps: string[];
 }
 interface BuildIdentity {
     platform: Platform;
@@ -150,7 +156,7 @@ type CheckedBuild = {
     problem: "unreadable" | "no-decompression";
     message?: string;
 };
-type PublicDeadline = Pick<DeadlineDefinition, "id" | "store" | "platform" | "title" | "date" | "summary" | "url" | "hurtsLiveApps" | "appliesByDefault" | "appliesWhen" | "check" | "place">;
+type PublicDeadline = Pick<DeadlineDefinition, "id" | "store" | "platform" | "title" | "date" | "summary" | "url" | "hurtsLiveApps" | "appliesByDefault" | "appliesWhen" | "check" | "client" | "place">;
 declare function publicDeadlinesFrom(body: unknown): PublicDeadline[] | null;
 type ReadinessQuestionId = "needs-login" | "can-sign-up" | "deletes-in-app" | "sells-digital" | "many-brands" | "new-personal-play";
 type ReadinessAnswer = "yes" | "no" | "not-sure";

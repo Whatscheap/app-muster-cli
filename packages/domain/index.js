@@ -542,6 +542,7 @@ function publicDeadline(def) {
         appliesByDefault: def.appliesByDefault,
         ...def.appliesWhen?.length ? { appliesWhen: def.appliesWhen } : {},
         ...def.check ? { check: def.check } : {},
+        ...def.client ? { client: def.client } : {},
         ...place ? { place } : {}
     };
 }
@@ -563,6 +564,7 @@ function isCheck(c, platform, store) {
     const check = c;
     return !deadlineCheckInfo(check.type) || deadlineCheckProblem(check, platform, store) === null;
 }
+const isClientInstructions = (c) => isRecord(c) && typeof c.title === "string" && typeof c.why === "string" && isStrings(c.steps);
 function isPublicDeadline(d) {
     if (!isRecord(d))
         return false;
@@ -579,6 +581,8 @@ function isPublicDeadline(d) {
     if (typeof d.appliesByDefault !== "boolean")
         return false;
     if (d.appliesWhen !== void 0 && !(Array.isArray(d.appliesWhen) && d.appliesWhen.every(isCondition)))
+        return false;
+    if (d.client !== void 0 && !isClientInstructions(d.client))
         return false;
     return d.check === void 0 || isCheck(d.check, d.platform, d.store);
 }
