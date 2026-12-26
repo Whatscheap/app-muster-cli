@@ -158,6 +158,8 @@ export interface ManifestFacts {
   targetSdk?: number
   /** `<uses-permission>` and `<uses-permission-sdk-23>` names, in the manifest's order. */
   permissions: string[]
+  /** The features a device has to have, for the app to be offered to it. */
+  features: string[]
   /** It needs a device that is no phone or tablet: a watch, a car, a TV or a headset. */
   notPhone?: true
 }
@@ -183,7 +185,7 @@ function apiLevel(attribute: Attribute | undefined): number | undefined {
 export function readManifestFacts(bytes: Uint8Array): ManifestFacts {
   const root = rootOf(bytes, 1, false)
   if (!root || root.name !== 'manifest') bad('has no <manifest> root element')
-  const facts: ManifestFacts = { permissions: [] }
+  const facts: ManifestFacts = { permissions: [], features: [] }
   for (const child of root!.children) {
     const attr = (name: string, id: number) => child.attributes.find((a) => isAndroid(a, name, id))
     if (child.name === 'uses-sdk') {
@@ -198,7 +200,10 @@ export function readManifestFacts(bytes: Uint8Array): ManifestFacts {
       if (value && !facts.permissions.includes(value)) facts.permissions.push(value)
     } else if (child.name === 'uses-feature') {
       const [name, required] = [attr('name', NAME_ID), attr('required', REQUIRED_ID)]
-      if (OTHER_DEVICES.includes((name?.value ?? name?.compiled ?? '').trim()) && (required?.value || required?.compiled) !== 'false') facts.notPhone = true
+      const feature = (name?.value ?? name?.compiled ?? '').trim()
+      if (!feature || (required?.value || required?.compiled) === 'false') continue
+      if (!facts.features.includes(feature)) facts.features.push(feature)
+      if (OTHER_DEVICES.includes(feature)) facts.notPhone = true
     }
   }
   return facts

@@ -1,4 +1,9 @@
 // Generated: the rules the CLI shares with App Muster. Changes here are written over.
+declare global {
+    interface ReadableStream<R> {
+        readonly locked: boolean;
+    }
+}
 type Id = string;
 type IsoDate = string;
 type Store = "apple" | "google";
@@ -45,6 +50,7 @@ interface DeadlineDefinition {
     date: IsoDate;
     summary: string;
     url?: string;
+    quote?: string;
     hurtsLiveApps?: true;
     platform: Platform;
     appliesByDefault: boolean;
@@ -76,6 +82,7 @@ interface BuildFacts {
     targetSdk?: number;
     minSdk?: number;
     permissions?: string[];
+    usage?: string[];
     notPhone?: true;
     nativeLibs?: {
         count: number;
@@ -83,6 +90,25 @@ interface BuildFacts {
         relro?: string[];
         zipUnder16k?: true;
     };
+}
+type BuildPart = "permissions" | "features" | "abis" | "usage" | "background" | "url-schemes" | "extensions" | "entitlements" | "libraries";
+interface BuildContents {
+    parts: Partial<Record<BuildPart, string[]>>;
+    minOs?: string;
+    firebase?: {
+        appId: string;
+        bundleId?: string;
+    };
+}
+type BuildChangeLook = "other-app" | "declare";
+interface BuildChange {
+    part: BuildPart | "min-os" | "firebase";
+    change: "added" | "removed" | "changed";
+    name?: string;
+    from?: string;
+    to?: string;
+    look?: BuildChangeLook;
+    of?: string;
 }
 declare const BUILD_READ_ERRORS: {
     readonly "not-a-zip": {
@@ -135,6 +161,26 @@ declare const BUILD_READ_ERRORS: {
     };
 };
 type BuildReadErrorCode = keyof typeof BUILD_READ_ERRORS;
+declare function fitContents(contents: BuildContents): BuildContents;
+declare const CHANGE_SECTIONS: readonly [
+    "other-app",
+    "declare",
+    "removed",
+    "changed",
+    "added",
+    "libraries"
+];
+type BuildChangeSection = (typeof CHANGE_SECTIONS)[number];
+declare const CHANGE_SECTION_TITLE: Record<BuildChangeSection, string>;
+type Placed = Pick<BuildChange, "look" | "part" | "change">;
+declare const bySection: <T extends Placed>(changes: readonly T[]) => {
+    section: BuildChangeSection;
+    changes: T[];
+}[];
+declare function changeWords({ part, name, from, to, of }: BuildChange): {
+    what: string;
+    which?: string;
+};
 type ReadinessResult = "pass" | "fails" | "not-checked" | "does-not-apply" | "may-apply" | "due-later";
 declare const READINESS_RESULT_LABEL: Record<ReadinessResult, string>;
 type NotCheckedWhy = "unreadable" | "no-decompression" | "no-calendar" | "not-in-file" | "no-build";
@@ -239,6 +285,11 @@ declare const UPLOAD_ERRORS: {
         readonly meaning: "The token expired.";
         readonly fix: "Create a new token and put it in the CI secret.";
     };
+    readonly "wrong-token": {
+        readonly status: 403;
+        readonly meaning: "The token isn't for this call: an upload token uploads builds, and a read token reads where your apps stand.";
+        readonly fix: "Create an upload token in Integrations \u203A Upload tokens, or a read token in Integrations \u203A API.";
+    };
     readonly "workspace-suspended": {
         readonly status: 403;
         readonly meaning: "The workspace is suspended, so its tokens upload nothing.";
@@ -266,7 +317,7 @@ declare const UPLOAD_ERRORS: {
     };
     readonly "app-not-allowed": {
         readonly status: 403;
-        readonly meaning: "This credential uploads only the apps of its repository, and this build isn't one, or didn't say which it is.";
+        readonly meaning: "This credential is only for the apps of its repository, and this one isn't, or the build didn't say which it is.";
         readonly fix: "Declare the bundleId of an app whose code is in the repository (Repositories ties a brand to its app), or upload with an upload token.";
     };
     readonly "not-your-upload": {
@@ -321,8 +372,8 @@ declare const UPLOAD_ERRORS: {
     };
     readonly "not-found": {
         readonly status: 404;
-        readonly meaning: "There is no such upload in this workspace.";
-        readonly fix: "Use the id the declare call answered with, and a token of the same workspace.";
+        readonly meaning: "There is no such upload or app in this workspace.";
+        readonly fix: "Use the id the declare call answered with, or the app\u2019s id from the list of apps, and a token of the same workspace.";
     };
     readonly "unknown-app": {
         readonly status: 409;
@@ -359,15 +410,25 @@ declare const UPLOAD_ERRORS: {
         readonly meaning: "The file's bundle ID, version or build number isn't what was declared.";
         readonly fix: "Declare what the build says, or build again with the right values.";
     };
-    readonly "no-brand": {
+    readonly "page-not-read": {
         readonly status: 409;
-        readonly meaning: "The app isn't part of a brand set up in App Muster, so it has no Prepare for review to take screenshots.";
-        readonly fix: "Upload screenshots for apps added with Add app. Change the screenshots of an app already in the stores in the store\u2019s console.";
+        readonly meaning: "App Muster hasn't read the store page of this app yet, so it doesn't know which languages the page has.";
+        readonly fix: "Open the app in App Muster, choose Read from the App Store or Read from Google Play on its Store listing tab, then upload again.";
+    };
+    readonly "no-icons": {
+        readonly status: 404;
+        readonly meaning: "The app has no icons for its project in App Muster yet.";
+        readonly fix: "Make the app\u2019s icon in App Muster, then try again.";
     };
     readonly "no-screenshots": {
         readonly status: 422;
-        readonly meaning: "None of the files is a screenshot in the store listing's language.";
-        readonly fix: "Upload the folder Maestro or fastlane wrote, with the screenshots in a folder named after the listing\u2019s language, such as en-US.";
+        readonly meaning: "None of the files is a screenshot in a language of the app\u2019s store page.";
+        readonly fix: "Upload the folder Maestro or fastlane wrote, with the screenshots in a folder named after a language of the store page, such as en-US.";
+    };
+    readonly "none-taken": {
+        readonly status: 422;
+        readonly meaning: "None of the screenshots was taken: every one was left out, for the reasons the message counts.";
+        readonly fix: "Upload them in the number the store takes, in languages the store page has, its own language included.";
     };
     readonly "not-a-screenshot": {
         readonly status: 422;
@@ -377,11 +438,11 @@ declare const UPLOAD_ERRORS: {
     readonly "wrong-size": {
         readonly status: 422;
         readonly meaning: "A screenshot isn't a size its store takes.";
-        readonly fix: "Capture on a simulator App Store Connect lists in its screenshot specifications, or an Android phone screen of 320 to 3,840 px a side.";
+        readonly fix: "Capture on a simulator App Store Connect lists in its screenshot specifications, or an Android phone or tablet screen of 320 to 3,840 px a side, no side more than 2.3 times the other.";
     };
     readonly "too-many-screenshots": {
         readonly status: 422;
-        readonly meaning: "A size has more screenshots than its store takes: 10 for each App Store size, 8 for Google Play phones.";
+        readonly meaning: "A size has more screenshots than its store takes: 10 for each App Store size, 8 for each Google Play one.";
         readonly fix: "Take fewer screens in the flow, or delete the extra files before the upload.";
     };
     readonly "image-too-large": {
@@ -402,5 +463,5 @@ declare const UPLOAD_ERRORS: {
 };
 declare const CI_OIDC_AUDIENCE = "app-muster";
 declare const GITLAB_ID_TOKEN_VARIABLE = "APP_MUSTER_ID_TOKEN";
-export { BUILD_READ_ERRORS, CI_OIDC_AUDIENCE, GITLAB_ID_TOKEN_VARIABLE, MULTIPART_FROM_BYTES, READINESS_EXIT, READINESS_QUESTIONS, READINESS_RESULT_LABEL, UPLOAD_ERRORS, UPLOAD_PART_BYTES, partLength, publicDeadlinesFrom, readinessExitCode, readinessReport, uploadTokenFormatProblem };
-export type { BuildFacts, BuildIdentity, BuildReadErrorCode, CheckedBuild, Platform, PublicDeadline, ReadinessAnswer, ReadinessAnswers, ReadinessOutcome, ReadinessQuestionId, ReadinessReport };
+export { BUILD_READ_ERRORS, CHANGE_SECTION_TITLE, CI_OIDC_AUDIENCE, GITLAB_ID_TOKEN_VARIABLE, MULTIPART_FROM_BYTES, READINESS_EXIT, READINESS_QUESTIONS, READINESS_RESULT_LABEL, UPLOAD_ERRORS, UPLOAD_PART_BYTES, bySection, changeWords, fitContents, partLength, publicDeadlinesFrom, readinessExitCode, readinessReport, uploadTokenFormatProblem };
+export type { BuildContents, BuildFacts, BuildIdentity, BuildReadErrorCode, CheckedBuild, Platform, PublicDeadline, ReadinessAnswer, ReadinessAnswers, ReadinessOutcome, ReadinessQuestionId, ReadinessReport };

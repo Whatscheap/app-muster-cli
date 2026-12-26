@@ -1,5 +1,6 @@
 import { uBE } from './bytes.ts'
 import { fail } from './errors.ts'
+import { MAX_DEPTH, MAX_VALUES, type PlistValue, type Wanted } from './plist.ts'
 
 const MAGIC = [0x62, 0x70, 0x6c, 0x69, 0x73, 0x74, 0x30, 0x30] // "bplist00"
 const TRAILER = 32
@@ -13,11 +14,11 @@ function bad(why: string): never {
 }
 
 /**
- * The string values of `keys` in a binary plist's top dictionary ("bplist00": an object table, an offset table and a
+ * The values of the wanted keys in a binary plist's top dictionary ("bplist00": an object table, an offset table and a
  * trailer). Only the top dictionary and those values are read, never the rest, so nesting and cycles elsewhere cost
- * nothing. A value that is a number is given as its decimal text; any other kind counts as missing.
+ * nothing. A value that is a number is given as its decimal text; true, false, dates and data count as missing.
  */
-export function readBinaryPlist(bytes: Uint8Array, keys: readonly string[]): Record<string, string | undefined> {
+export function readBinaryPlist(bytes: Uint8Array, wanted: Wanted): Record<string, PlistValue | undefined> {
   if (!isBinaryPlist(bytes) || bytes.length < MAGIC.length + TRAILER) bad('is too short or lacks its header')
   const trailer = bytes.length - TRAILER
   const offsetSize = bytes[trailer + 6]!
@@ -75,16 +76,38 @@ export function readBinaryPlist(bytes: Uint8Array, keys: readonly string[]): Rec
     return text
   }
 
+  let left = MAX_VALUES
+  const value = (ref: number, depth: number): PlistValue | undefined => {
+    const at = objectAt(ref)
+    const kind = bytes[at]! >> 4
+    if (kind !== 0xa && kind !== 0xd) return scalar(ref)
+    if (depth > MAX_DEPTH) bad('nests too deep')
+    if (kind === 0xd) return dictionary(at, () => true, depth)
+    const [length, start] = lengthOf(at)
+    if (!(start + length * refSize <= table)) bad('has an array that runs past the object table')
+    const items: PlistValue[] = []
+    for (let i = 0; i < length; i++) {
+      if (--left < 0) bad('has too many values')
+      const item = value(refAt(start + i * refSize), depth + 1)
+      if (item !== undefined) items.push(item)
+    }
+    return items
+  }
+
+  const dictionary = (at: number, takes: Wanted, depth: number): Record<string, PlistValue | undefined> => {
+    const [entries, start] = lengthOf(at)
+    if (!(start + entries * 2 * refSize <= table)) bad('has a dictionary that runs past the object table')
+    const found: Record<string, PlistValue | undefined> = {}
+    for (let i = 0; i < entries; i++) {
+      const key = scalar(refAt(start + i * refSize))
+      if (key === undefined || !takes(key)) continue
+      if (--left < 0) bad('has too many values')
+      found[key] = value(refAt(start + (entries + i) * refSize), depth + 1)
+    }
+    return found
+  }
+
   const root = objectAt(top)
   if (bytes[root]! >> 4 !== 0xd) bad("doesn't start with a dictionary")
-  const [entries, start] = lengthOf(root)
-  if (!(start + entries * 2 * refSize <= table)) bad('has a dictionary that runs past the object table')
-  const wanted = new Set(keys)
-  const found: Record<string, string | undefined> = {}
-  for (let i = 0; i < entries; i++) {
-    const key = scalar(refAt(start + i * refSize))
-    if (key === undefined || !wanted.has(key)) continue
-    found[key] = scalar(refAt(start + (entries + i) * refSize))
-  }
-  return found
+  return dictionary(root, wanted, 0)
 }

@@ -140,12 +140,12 @@ export async function readCentralDirectory(reader: RangeReader): Promise<ZipEntr
   return entries
 }
 
-/** One entry's bytes, unpacked and checked against its CRC. Only small entries (Info.plist, the manifest) are read. */
-export async function readEntry(reader: RangeReader, entry: ZipEntry): Promise<Uint8Array> {
+/** One entry's bytes, unpacked and checked against its CRC. Only small entries (Info.plist, the manifest) are read, up to `limit`. */
+export async function readEntry(reader: RangeReader, entry: ZipEntry, limit: number = LIMITS.entryBytes): Promise<Uint8Array> {
   if (entry.flags & 1) fail('unsupported-compression', `"${entry.name}" is encrypted.`)
   if (entry.method !== 0 && entry.method !== 8) fail('unsupported-compression', `"${entry.name}" uses compression method ${entry.method}; only stored and deflated entries are read.`)
-  if (entry.size > LIMITS.entryBytes || entry.compressedSize > LIMITS.entryBytes) {
-    fail('entry-too-large', `"${entry.name}" is ${Math.max(entry.size, entry.compressedSize)} bytes; at most ${LIMITS.entryBytes} are read.`)
+  if (entry.size > limit || entry.compressedSize > limit) {
+    fail('entry-too-large', `"${entry.name}" is ${Math.max(entry.size, entry.compressedSize)} bytes; at most ${limit} are read.`)
   }
   const header = await readExact(reader, entry.localOffset, LOCAL_SIZE)
   if (u32(header, 0) !== SIG.local) fail('not-a-zip', `"${entry.name}" has no local header where the file list says.`)

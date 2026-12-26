@@ -6,7 +6,7 @@ Gem::Specification.new do |spec|
   spec.name = 'fastlane-plugin-app_muster'
   spec.version = Fastlane::AppMuster::VERSION
   spec.authors = ['App Muster']
-  spec.summary = 'Hands IPAs and AABs to App Muster: every flavour one Gradle call built, in one step.'
+  spec.summary = 'Hands IPAs and AABs to App Muster, every flavour one Gradle call built in one step, and puts a brand\'s icons into its project.'
   spec.homepage = 'https://appmuster.com'
   spec.license = 'MIT'
   spec.files = Dir['lib/**/*'] + %w[README.md LICENSE]

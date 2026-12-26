@@ -15,7 +15,7 @@ describe 'app_muster_upload(screenshots:)' do
     {
       'en-US/iPhone 16 Pro Max-02Plan.png' => 'plan',
       'en-US/iPhone 16 Pro Max-01Home.png' => 'home',
-      'en-US/iPhone 16 Pro Max-01Home_framed.png' => 'framed',
+      'nl-NL/iPhone 16 Pro Max-01Home.png' => 'dutch',
       'en-US/iPad Pro 13-inch (M4)-01Home.jpg' => 'ipad',
       'screenshots.html' => '<html></html>'
     }.each do |path, bytes|
@@ -29,16 +29,16 @@ describe 'app_muster_upload(screenshots:)' do
     { 'id' => 'shu-1', 'state' => state, 'platform' => 'ios', 'bundleId' => 'com.example.harbor', 'brand' => 'Harbor', 'locale' => 'en-US', 'files' => files, 'createdAt' => '2026-12-11T10:00:00.000Z', 'expiresAt' => '2026-12-12T10:00:00.000Z' }.merge(extra)
   end
 
-  # App Muster as the tests want it: framed copies left out, the rest taken, iPad and iPhone counted on complete.
+  # App Muster as the tests want it: another language left out, the rest taken, iPad and iPhone counted on complete.
   def accept_everything
     stub_request(:post, declare_url).to_return do |request|
       files = JSON.parse(request.body)['files'].each_with_index.map do |file, index|
-        file['path'].end_with?('_framed.png') ? { 'path' => file['path'], 'skipped' => 'framed' } : { 'path' => file['path'], 'upload' => upload_of("shu-1/#{index}") }
+        file['path'].start_with?('nl-NL/') ? { 'path' => file['path'], 'skipped' => 'other-language' } : { 'path' => file['path'], 'upload' => upload_of("shu-1/#{index}") }
       end
       json(201, set_record('awaiting-upload', files))
     end
     stub_request(:put, SpecWorld::R2_PUT).to_return(status: 200)
-    stub_request(:post, complete_url).to_return(json(200, set_record('done', [{ 'path' => 'en-US/iPhone 16 Pro Max-01Home_framed.png', 'skipped' => 'framed' }], 'counts' => { 'ipad' => 1, 'iphone' => 2 }, 'url' => "#{SpecWorld::API}/onboarding/harbor/review?step=2")))
+    stub_request(:post, complete_url).to_return(json(200, set_record('done', [{ 'path' => 'nl-NL/iPhone 16 Pro Max-01Home.png', 'skipped' => 'other-language' }], 'counts' => { 'ipad' => 1, 'iphone' => 2 }, 'url' => "#{SpecWorld::API}/onboarding/harbor/review?step=2")))
   end
 
   def declared
@@ -49,13 +49,23 @@ describe 'app_muster_upload(screenshots:)' do
     accept_everything
     root = folder
     set = run_lane("app_muster_upload(#{options}, screenshots: #{root.inspect})", platform: :ios)
-    paths = ['en-US/iPad Pro 13-inch (M4)-01Home.jpg', 'en-US/iPhone 16 Pro Max-01Home.png', 'en-US/iPhone 16 Pro Max-01Home_framed.png', 'en-US/iPhone 16 Pro Max-02Plan.png']
+    paths = ['en-US/iPad Pro 13-inch (M4)-01Home.jpg', 'en-US/iPhone 16 Pro Max-01Home.png', 'en-US/iPhone 16 Pro Max-02Plan.png', 'nl-NL/iPhone 16 Pro Max-01Home.png']
     expect(declared).to eq([{ 'platform' => 'ios', 'bundleId' => 'com.example.harbor', 'files' => paths.map { |path| { 'path' => path, 'size' => File.size(File.join(root, path)), 'md5' => Digest::MD5.file(File.join(root, path)).hexdigest } } }])
     expect(requests(:put).map(&:body)).to eq(%w[ipad home plan])
     expect(requests(:put).map { |put| put.headers.keys.map(&:downcase) }).to all(not_include('authorization'))
     expect(a_request(:post, complete_url).with(headers: { 'Authorization' => "Bearer #{SpecWorld::TOKEN}" })).to have_been_made.once
     expect(set['counts']).to eq('ipad' => 1, 'iphone' => 2)
     expect(lane_context[:APP_MUSTER_SCREENSHOTS_URL]).to eq("#{SpecWorld::API}/onboarding/harbor/review?step=2")
+  end
+
+  it 'says how many it took as captures and as finished, the languages it took besides, and what it left out' do
+    accept_everything
+    files = [{ 'path' => 'de-DE/a.png', 'size' => 'iphone', 'locale' => 'de-DE' }, { 'path' => 'fr-FR/a.png', 'skipped' => 'other-language' }]
+    stub_request(:post, complete_url).to_return(json(200, set_record('done', files, 'counts' => { 'iphone' => 1 }, 'captures' => 1, 'finished' => 2)))
+    said = []
+    allow(Fastlane::UI).to receive(:message) { |text| said << text }
+    run_lane("app_muster_upload(#{options}, screenshots: #{folder.inspect})")
+    expect(said).to include(/1 capture\b.*2 finished.*_framed/, /1 de-DE/, /1 other-language/)
   end
 
   it 'sends no platform outside a platform block, and takes the folder from the environment' do
@@ -100,7 +110,7 @@ describe 'app_muster_upload(screenshots:)' do
       .to raise_error(FastlaneCore::Interface::FastlaneError, "screenshots: token-revoked\n  The token was revoked.\n  Fix: #{Fastlane::AppMuster::Errors.fix('token-revoked')}")
     expect(@waits).to eq([5.0, 2])
 
-    [[403, 'workspace-suspended'], [409, 'no-brand'], [413, 'image-too-large']].each do |status, code|
+    [[403, 'workspace-suspended'], [409, 'unknown-app'], [413, 'image-too-large']].each do |status, code|
       stub_request(:post, declare_url).to_return(api_error(status, code))
       expect { run_lane("app_muster_upload(#{options}, screenshots: #{folder.inspect})") }.to raise_error(FastlaneCore::Interface::FastlaneError, /\Ascreenshots: #{code}\n/)
     end
@@ -110,6 +120,8 @@ describe 'app_muster_upload(screenshots:)' do
     accept_everything
     stub_request(:post, complete_url).to_return(api_error(422, 'wrong-size', 'en-US/iPhone 16 Pro Max-02Plan.png is 1080 × 1920.'))
     expect { run_lane("app_muster_upload(#{options}, screenshots: #{folder.inspect})") }.to raise_error(FastlaneCore::Interface::FastlaneError, /screenshots: wrong-size\n  en-US.*02Plan\.png is 1080 × 1920\./)
+    stub_request(:post, complete_url).to_return(api_error(422, 'none-taken', 'None of the screenshots was taken. 3 other-language: what it means.'))
+    expect { run_lane("app_muster_upload(#{options}, screenshots: #{folder.inspect})") }.to raise_error(FastlaneCore::Interface::FastlaneError, "screenshots: none-taken\n  None of the screenshots was taken. 3 other-language: what it means.\n  Fix: #{Fastlane::AppMuster::Errors.fix('none-taken')}")
     expect(lane_context[:APP_MUSTER_SCREENSHOTS_URL]).to be_nil
   end
 end

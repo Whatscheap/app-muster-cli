@@ -1,5 +1,6 @@
 import { utf8 } from './bytes.ts'
 import { fail } from './errors.ts'
+import { MAX_DEPTH, type PlistValue, type Wanted } from './plist.ts'
 
 function bad(why: string): never {
   return fail('plist-invalid', `Info.plist (XML) ${why}.`)
@@ -60,10 +61,10 @@ function* tokens(text: string): Generator<Token> {
 const SCALARS = new Set(['string', 'integer', 'real', 'date', 'data'])
 
 /**
- * The string values of `keys` in an XML plist's top dictionary. Values that are numbers are given as their text; any
- * other kind (dict, array, true, false) counts as missing and is skipped.
+ * The values of the wanted keys in an XML plist's top dictionary, the others skipped. A value that is a number, a date
+ * or data is given as its text; true and false count as missing.
  */
-export function readXmlPlist(bytes: Uint8Array, keys: readonly string[]): Record<string, string | undefined> {
+export function readXmlPlist(bytes: Uint8Array, wanted: Wanted): Record<string, PlistValue | undefined> {
   const stream = tokens(utf8(bytes))
   const next = (): Token => {
     const { done, value } = stream.next()
@@ -97,27 +98,45 @@ export function readXmlPlist(bytes: Uint8Array, keys: readonly string[]): Record
     }
   }
 
+  /** A value whose open tag was just read. */
+  const value = (open: Token & { kind: 'open' }, depth: number): PlistValue | undefined => {
+    if (SCALARS.has(open.name)) {
+      const text = open.empty ? '' : textUntil(open.name)
+      return open.name === 'string' ? text : text.trim()
+    }
+    if (open.name !== 'array' && open.name !== 'dict') return void skip(open)
+    if (depth > MAX_DEPTH) bad('nests too deep')
+    if (open.name === 'dict') return open.empty ? {} : dictionary(() => true, depth)
+    const items: PlistValue[] = []
+    while (!open.empty) {
+      const token = nextTag()
+      if (token.kind === 'close') break
+      if (token.kind === 'open') {
+        const item = value(token, depth + 1)
+        if (item !== undefined) items.push(item)
+      }
+    }
+    return items
+  }
+
+  /** The entries of a dictionary whose open tag was just read, to its closing tag. */
+  const dictionary = (takes: Wanted, depth: number): Record<string, PlistValue | undefined> => {
+    const found: Record<string, PlistValue | undefined> = {}
+    for (;;) {
+      const token = nextTag()
+      if (token.kind === 'close' && token.name === 'dict') return found
+      if (token.kind !== 'open' || token.name !== 'key' || token.empty) bad('has a dictionary entry without its <key>')
+      const key = textUntil('key')
+      const open = nextTag()
+      if (open.kind !== 'open') bad(`has no value for "${key}"`)
+      if (takes(key)) found[key] = value(open as Token & { kind: 'open' }, depth + 1)
+      else skip(open as Token & { kind: 'open' })
+    }
+  }
+
   let open = nextTag()
   if (open.kind !== 'open' || open.name !== 'plist' || open.empty) bad('has no <plist> element')
   open = nextTag()
   if (open.kind !== 'open' || open.name !== 'dict') bad("doesn't start with a dictionary")
-  const wanted = new Set(keys)
-  const found: Record<string, string | undefined> = {}
-  if ((open as { empty: boolean }).empty) return found
-  for (;;) {
-    const token = nextTag()
-    if (token.kind === 'close' && token.name === 'dict') return found
-    if (token.kind !== 'open' || token.name !== 'key' || token.empty) bad('has a dictionary entry without its <key>')
-    const key = textUntil('key')
-    const value = nextTag()
-    if (value.kind !== 'open') bad(`has no value for "${key}"`)
-    const valueOpen = value as Token & { kind: 'open' }
-    if (SCALARS.has(valueOpen.name) && !valueOpen.empty) {
-      const text = textUntil(valueOpen.name)
-      if (wanted.has(key)) found[key] = valueOpen.name === 'string' ? text : text.trim()
-    } else {
-      if (SCALARS.has(valueOpen.name) && wanted.has(key)) found[key] = ''
-      skip(valueOpen)
-    }
-  }
+  return (open as { empty: boolean }).empty ? {} : dictionary(wanted, 0)
 }

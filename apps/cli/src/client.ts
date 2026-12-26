@@ -1,6 +1,6 @@
 import type { Readable } from 'node:stream'
 import { nodeSend, type Sender } from './send.ts'
-import type { ApiError, Build, DeclareRequest, Declared, OidcCredential, PartSent, Parts, ScreenshotSet, ScreenshotsRequest, Upload, WhoAmI } from './v1.ts'
+import type { ApiError, Build, CompareRequest, Comparison, DeclareRequest, Declared, OidcCredential, PartSent, Parts, Preflight, PreflightQuery, ScreenshotSet, ScreenshotsRequest, Upload, WhoAmI } from './v1.ts'
 
 /**
  * The upload API's client, hand-written over `fetch` (Supabase's `{ data, error }` way): nothing throws, every call
@@ -179,6 +179,10 @@ export function createClient(options: ClientOptions) {
     sendPart,
     listParts: (id: string) => call<Parts>('parts', 'GET', `/api/v1/builds/${encodeURIComponent(id)}/parts`),
     abortParts: (id: string) => call<Build>('parts', 'DELETE', `/api/v1/builds/${encodeURIComponent(id)}/parts`),
+    /** Whether an app can be released, asked before it is built. */
+    preflight: (query: PreflightQuery) => call<Preflight>('preflight', 'GET', `/api/v1/preflight?${new URLSearchParams({ ...query })}`),
+    /** What a build changes against its app's live one: the names in the file, never the file. */
+    compare: (request: CompareRequest) => call<Comparison>('compare', 'POST', '/api/v1/compare', request),
     whoami: () => call<WhoAmI>('whoami', 'GET', '/api/v1/whoami'),
     /** `appmuster logout`: the token revokes itself. */
     revoke: () => call<{ revoked: true }>('logout', 'DELETE', '/api/v1/token'),

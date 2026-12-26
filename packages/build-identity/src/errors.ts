@@ -26,4 +26,6 @@ export const LIMITS = {
   centralDirectory: 32 * 1024 * 1024,
   /** Bytes of Info.plist or the manifest, packed or unpacked. */
   entryBytes: 4 * 1024 * 1024,
+  /** Bytes of an Android app's resources, which are larger. */
+  resourceBytes: 24 * 1024 * 1024,
 } as const

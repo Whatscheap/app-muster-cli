@@ -1,4 +1,4 @@
-import { ProtoReader, WIRE } from './protobuf.ts'
+import { ProtoReader, WIRE, eachField } from './protobuf.ts'
 
 /** bundletool's `UncompressNativeLibraries.PageAlignment` values of 16 KB and more (PAGE_ALIGNMENT_16K, _64K). */
 const AT_LEAST_16K = new Set([2, 3])
@@ -14,18 +14,12 @@ const AT_LEAST_16K = new Set([2, 3])
 export function zipUnder16k(config: Uint8Array): boolean {
   let enabled = false
   let alignment = 0
-  const fields = (reader: ProtoReader, take: (field: number, wire: number, reader: ProtoReader) => boolean) => {
-    while (!reader.done()) {
-      const { field, wire } = reader.tag()
-      if (!take(field, wire, reader)) reader.skip(wire)
-    }
-  }
   // Repeated messages merge and a later scalar wins, as protobuf parsers do.
-  fields(new ProtoReader(config, 'manifest-invalid', 0, config.length, 'bundle config'), (field, wire, top) => {
+  eachField(new ProtoReader(config, 'manifest-invalid', 0, config.length, 'bundle config'), (field, wire, top) => {
     if (field !== 2 || wire !== WIRE.bytes) return false
-    fields(top.message(), (f, w, optimizations) => {
+    eachField(top.message(), (f, w, optimizations) => {
       if (f !== 2 || w !== WIRE.bytes) return false
-      fields(optimizations.message(), (n, t, native) => {
+      eachField(optimizations.message(), (n, t, native) => {
         if (t !== WIRE.varint || (n !== 1 && n !== 2)) return false
         if (n === 1) enabled = native.varint() !== 0
         else alignment = native.varint()

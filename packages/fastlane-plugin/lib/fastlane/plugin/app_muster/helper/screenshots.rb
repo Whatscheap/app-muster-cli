@@ -6,7 +6,8 @@ module Fastlane
   module AppMuster
     # A screenshot folder to App Muster (apps/cli/src/screenshots.ts uploadFolder): every PNG and JPEG declared by its
     # path inside, a PUT for each one App Muster takes (three tries on its URL; 412: an earlier try landed), then
-    # complete, whose answer says how many screenshots each size took in the brand's Prepare for review › Images.
+    # complete, whose answer says how many screenshots each size took in the brand's Prepare for review › Images, or in
+    # a live app's store listing.
     class Screenshots
       PUT_ATTEMPTS = 3
       IMAGE = /\.(png|jpe?g)\z/i

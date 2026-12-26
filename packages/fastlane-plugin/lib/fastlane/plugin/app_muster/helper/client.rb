@@ -14,6 +14,7 @@ module Fastlane
     class Client
       ATTEMPTS = 5
       MAX_WAIT = 60
+      PNG = "\x89PNG\r\n\x1A\n".b.freeze
       NETWORK_ERRORS = [SystemCallError, Timeout::Error, SocketError, IOError, OpenSSL::SSL::SSLError, Net::ProtocolError, Net::HTTPBadResponse].freeze
 
       # One part of a file for Net::HTTP's body_stream: `length` bytes from where the file is, read as the socket takes
@@ -132,6 +133,17 @@ module Fastlane
         call('complete', :post, "/api/v1/screenshots/#{URI.encode_www_form_component(id)}/complete")
       end
 
+      # The files that give a project the app's icons: { app, images: [{ role, path, size, download }], files: [{ path,
+      # text }] }.
+      def icons(bundle_id, platform: nil, badge: nil)
+        call('icons', :get, "/api/v1/icons?#{URI.encode_www_form({ bundleId: bundle_id, platform: platform, badge: badge }.compact)}")
+      end
+
+      # One of those images, by the path the list gives it: the PNG's bytes.
+      def icon(download)
+        call('icon', :get, download, nil, as: :png)
+      end
+
       # The file to the presigned URL: the signed headers and its length, nothing else. One try: the caller declares
       # again for a fresh URL. 412: the file is there already (an earlier try's PUT landed). Answers
       # { ok: true, existed: } or { ok: false, error: }.
@@ -154,11 +166,11 @@ module Fastlane
 
       private
 
-      def call(what, method, path, body = nil)
+      def call(what, method, path, body = nil, as: :json)
         attempt = 0
         loop do
           attempt += 1
-          answer, retry_after = once(method, path, body)
+          answer, retry_after = once(method, path, body, as)
           return Result.new(answer, nil) unless answer.kind_of?(ApiError)
 
           error = answer
@@ -184,16 +196,16 @@ module Fastlane
       end
 
       # One call: [data] or [ApiError, Retry-After].
-      def once(method, path, body)
+      def once(method, path, body, as)
         uri = URI("#{@base}#{path}")
         request = (method == :post ? Net::HTTP::Post : Net::HTTP::Get).new(uri.request_uri)
         request['Authorization'] = "Bearer #{@token}" if @token
-        request['Accept'] = 'application/json'
+        request['Accept'] = as == :png ? 'image/png' : 'application/json'
         unless body.nil?
           request['Content-Type'] = 'application/json'
           request.body = JSON.generate(body)
         end
-        answer_of(http(uri).request(request), "#{method.upcase} #{path}")
+        answer_of(http(uri).request(request), "#{method.upcase} #{path}", as)
       rescue *NETWORK_ERRORS => e
         [network_error(e, uri)]
       end
@@ -214,13 +226,19 @@ module Fastlane
         [network_error(e, uri)]
       end
 
-      # [data] for a success that is JSON, else [ApiError, Retry-After].
-      def answer_of(response, what)
+      # [data] for a success that is what was asked for (JSON, or a PNG's bytes), else [ApiError, Retry-After].
+      def answer_of(response, what, as = :json)
         return [error_of(response), response['Retry-After']] unless response.kind_of?(Net::HTTPSuccess)
+        return [JSON.parse(response.body)] if as == :json
+        return [response.body.b] if response.body.to_s.b.start_with?(PNG)
 
-        [JSON.parse(response.body)]
+        [bad_answer(response, what, 'a PNG')]
       rescue JSON::ParserError
-        [ApiError.new(status: response.code.to_i, code: 'bad-answer', message: "#{what} answered #{response.code} with something that isn't JSON.")]
+        [bad_answer(response, what, 'JSON')]
+      end
+
+      def bad_answer(response, what, wanted)
+        ApiError.new(status: response.code.to_i, code: 'bad-answer', message: "#{what} answered #{response.code} with something that isn't #{wanted}.")
       end
 
       def http(uri)

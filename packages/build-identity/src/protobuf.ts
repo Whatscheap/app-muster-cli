@@ -4,6 +4,14 @@ import { fail } from './errors.ts'
 
 export const WIRE = { varint: 0, fixed64: 1, bytes: 2, fixed32: 5 } as const
 
+/** Goes over a message's fields: `take` reads the ones it wants and says so, the others are skipped. */
+export function eachField(reader: ProtoReader, take: (field: number, wire: number, reader: ProtoReader) => boolean): void {
+  while (!reader.done()) {
+    const { field, wire } = reader.tag()
+    if (!take(field, wire, reader)) reader.skip(wire)
+  }
+}
+
 /**
  * Reads protobuf fields one at a time from a slice of bytes: enough of the wire format for aapt2's `Resources.proto`
  * and bundletool's `config.proto`. Anything malformed fails with the code it was made with, naming `what` it read.

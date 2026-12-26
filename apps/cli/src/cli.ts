@@ -4,19 +4,20 @@ import { parseArgs } from 'node:util'
 import { UPLOAD_ERRORS, readinessReport, uploadTokenFormatProblem } from '@wlm/domain'
 import { answersOf, calendarOf, localDay, runCheck, warningLines } from './check.ts'
 import { apiErrorOf as apiError, createClient, type Client } from './client.ts'
+import { compareFiles } from './compare.ts'
 import { NO_TOKEN, ciOidcToken, readCredentials, type Env } from './credentials.ts'
 import { sizeOf } from './file.ts'
 import { login, logout, whoami, type LoginIo } from './login.ts'
 import { openUrl } from './open.ts'
 import { uploadFolder, type FolderResult } from './screenshots.ts'
 import type { Sender } from './send.ts'
-import { EXIT, HELP, acceptedLines, exitOf, refusedLines, screenshotsLines, type ExitCode } from './output.ts'
+import { EXIT, HELP, acceptedLines, exitOf, preflightLines, refusedLines, screenshotsLines, type ExitCode } from './output.ts'
 import { uploadOne, verdict, type FileResult } from './upload.ts'
 import { API_URL_ENV, DEFAULT_API_URL, TOKEN_ENV, type Platform } from './v1.ts'
 
 /**
- * `appmuster`: upload builds and screenshot folders, read a build's status, check builds against the policy calendar,
- * and sign in. Everything outside (the network, the clock, the environment, the home folder, the browser, where text
+ * `appmuster`: upload builds and screenshot folders, read a build's status, ask whether an app can be released, check
+ * builds against the policy calendar, compare them with their apps' live ones, and sign in. Everything outside (the network, the clock, the environment, the home folder, the browser, where text
  * goes) comes in through `Io`, so tests run the real command in process; src/bin.ts gives it Node's.
  */
 export interface Io {
@@ -39,6 +40,7 @@ const OPTIONS = {
   'api-url': { type: 'string' },
   app: { type: 'string' },
   platform: { type: 'string' },
+  release: { type: 'string' },
   answer: { type: 'string', multiple: true },
   json: { type: 'boolean' },
   'no-wait': { type: 'boolean' },
@@ -47,7 +49,7 @@ const OPTIONS = {
   version: { type: 'boolean', short: 'v' },
 } as const
 
-const COMMANDS = ['upload', 'status', 'check', 'login', 'logout', 'whoami'] as const
+const COMMANDS = ['upload', 'status', 'check', 'preflight', 'compare', 'login', 'logout', 'whoami'] as const
 type Command = (typeof COMMANDS)[number]
 
 const sleeping = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))
@@ -69,6 +71,8 @@ const TAKES: Record<Command, readonly string[]> = {
   upload: ['token', 'app', 'platform', 'no-wait'],
   status: ['token'],
   check: ['answer'],
+  preflight: ['token', 'app', 'platform', 'release'],
+  compare: ['token'],
   login: ['no-browser'],
   logout: [],
   whoami: ['token'],
@@ -106,8 +110,10 @@ export async function run(argv: readonly string[], io: Io): Promise<ExitCode> {
   if (foreign) return usage(`--${foreign} isn't an option of ${command}.`)
   if (command === 'upload' && rest.length === 0) return usage('Name the .ipa or .aab files to upload: appmuster upload <file...>')
   if (command === 'check' && rest.length === 0) return usage('Name the .ipa or .aab files to check: appmuster check <file...>')
+  if (command === 'compare' && rest.length === 0) return usage('Name the .ipa or .aab files to compare: appmuster compare <file...>')
   if (command === 'status' && rest.length !== 1) return usage('Name one upload: appmuster status <id>')
-  if (['login', 'logout', 'whoami'].includes(command) && rest.length) return usage(`${command} takes no files.`)
+  if (['preflight', 'login', 'logout', 'whoami'].includes(command) && rest.length) return usage(`${command} takes no files.`)
+  if (command === 'preflight' && !values.app) return usage('Name the app: appmuster preflight --app <bundle id>')
   const platform = values.platform as Platform | undefined
   if (platform && platform !== 'ios' && platform !== 'android') return usage(`--platform is ios or android, not ${platform}.`)
 
@@ -134,10 +140,10 @@ export async function run(argv: readonly string[], io: Io): Promise<ExitCode> {
   if (command === 'login') return login(loginIo, apiUrl, { browser: !values['no-browser'] })
   if (command === 'logout') return logout(loginIo, apiUrl, (token) => clientWith(token))
   const files: Array<{ file: string; size: number | 'folder' }> = []
-  for (const file of rest.filter(() => command === 'upload' || command === 'check')) {
+  for (const file of rest.filter(() => ['upload', 'check', 'compare'].includes(command))) {
     const found = await sizeOf(file)
     if ('problem' in found) return usage(found.problem)
-    if ('folder' in found && command === 'check') return usage(`${file} is a folder. Check the .ipa or .aab file.`)
+    if ('folder' in found && command !== 'upload') return usage(`${file} is a folder. ${command === 'check' ? 'Check' : 'Compare'} the .ipa or .aab file.`)
     if ('folder' in found && !values.app) return usage(`${file} is a folder. Upload the .ipa or .aab file, or the screenshots in it with --app <bundle id>.`)
     if ('folder' in found && values['no-wait']) return usage('--no-wait is for builds: a screenshot folder is checked as it is uploaded.')
     files.push({ file, size: 'folder' in found ? 'folder' : found.size })
@@ -148,12 +154,22 @@ export async function run(argv: readonly string[], io: Io): Promise<ExitCode> {
     const today = localDay(io.now?.() ?? new Date())
     return runCheck({ client: clientWith(), files: files as Array<{ file: string; size: number }>, answers, today, json, stdout: io.stdout })
   }
-  if ((values.app || platform) && !files.some((f) => f.size === 'folder')) return usage('--app and --platform are for screenshot folders.')
+  if (command !== 'preflight' && (values.app || platform) && !files.some((f) => f.size === 'folder')) return usage('--app and --platform are for screenshot folders.')
 
   const auth = await tokenOf(io, env, apiUrl, values.token, clientWith)
   if ('exit' in auth) return auth.exit
   const client = clientWith(auth.token, auth.renew)
   if (command === 'whoami') return whoami(loginIo, client, json)
+  if (command === 'preflight') {
+    const { data, error } = await client.preflight({ bundleId: values.app!, ...(platform ? { platform } : {}), ...(values.release ? { version: values.release } : {}) })
+    const exitCode = error ? exitOf(error.status) : data.ready ? EXIT.accepted : EXIT.refused
+    if (json) io.stdout(`${JSON.stringify(error ? { app: values.app, exitCode, error: apiError(error) } : { app: values.app, exitCode, preflight: data })}\n`)
+    else if (error) io.stderr(refusedLines(values.app!, error))
+    else io.stdout(preflightLines(data))
+    return exitCode
+  }
+
+  if (command === 'compare') return compareFiles(client, files as Array<{ file: string; size: number }>, { json, stdout: io.stdout, stderr: io.stderr })
 
   const report = (result: FileResult | FolderResult) => {
     if (json) io.stdout(`${JSON.stringify(result)}\n`)

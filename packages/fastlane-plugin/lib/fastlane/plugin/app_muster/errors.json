@@ -21,6 +21,10 @@
       "meaning": "The token expired.",
       "fix": "Create a new token and put it in the CI secret."
     },
+    "wrong-token": {
+      "meaning": "The token isn't for this call: an upload token uploads builds, and a read token reads where your apps stand.",
+      "fix": "Create an upload token in Integrations › Upload tokens, or a read token in Integrations › API."
+    },
     "workspace-suspended": {
       "meaning": "The workspace is suspended, so its tokens upload nothing.",
       "fix": "Contact support."
@@ -42,7 +46,7 @@
       "fix": "Upload from the default branch, a protected branch or a tag of a repository connected to App Muster, with uploads without a token on."
     },
     "app-not-allowed": {
-      "meaning": "This credential uploads only the apps of its repository, and this build isn't one, or didn't say which it is.",
+      "meaning": "This credential is only for the apps of its repository, and this one isn't, or the build didn't say which it is.",
       "fix": "Declare the bundleId of an app whose code is in the repository (Repositories ties a brand to its app), or upload with an upload token."
     },
     "not-your-upload": {
@@ -86,8 +90,8 @@
       "fix": "Send the parts the declare call lists as missing, then complete again."
     },
     "not-found": {
-      "meaning": "There is no such upload in this workspace.",
-      "fix": "Use the id the declare call answered with, and a token of the same workspace."
+      "meaning": "There is no such upload or app in this workspace.",
+      "fix": "Use the id the declare call answered with, or the app’s id from the list of apps, and a token of the same workspace."
     },
     "unknown-app": {
       "meaning": "No app in the workspace has this bundle ID or package name on this platform.",
@@ -117,13 +121,21 @@
       "meaning": "The file's bundle ID, version or build number isn't what was declared.",
       "fix": "Declare what the build says, or build again with the right values."
     },
-    "no-brand": {
-      "meaning": "The app isn't part of a brand set up in App Muster, so it has no Prepare for review to take screenshots.",
-      "fix": "Upload screenshots for apps added with Add app. Change the screenshots of an app already in the stores in the store’s console."
+    "page-not-read": {
+      "meaning": "App Muster hasn't read the store page of this app yet, so it doesn't know which languages the page has.",
+      "fix": "Open the app in App Muster, choose Read from the App Store or Read from Google Play on its Store listing tab, then upload again."
+    },
+    "no-icons": {
+      "meaning": "The app has no icons for its project in App Muster yet.",
+      "fix": "Make the app’s icon in App Muster, then try again."
     },
     "no-screenshots": {
-      "meaning": "None of the files is a screenshot in the store listing's language.",
-      "fix": "Upload the folder Maestro or fastlane wrote, with the screenshots in a folder named after the listing’s language, such as en-US."
+      "meaning": "None of the files is a screenshot in a language of the app’s store page.",
+      "fix": "Upload the folder Maestro or fastlane wrote, with the screenshots in a folder named after a language of the store page, such as en-US."
+    },
+    "none-taken": {
+      "meaning": "None of the screenshots was taken: every one was left out, for the reasons the message counts.",
+      "fix": "Upload them in the number the store takes, in languages the store page has, its own language included."
     },
     "not-a-screenshot": {
       "meaning": "A file named as a PNG or JPEG isn't one.",
@@ -131,10 +143,10 @@
     },
     "wrong-size": {
       "meaning": "A screenshot isn't a size its store takes.",
-      "fix": "Capture on a simulator App Store Connect lists in its screenshot specifications, or an Android phone screen of 320 to 3,840 px a side."
+      "fix": "Capture on a simulator App Store Connect lists in its screenshot specifications, or an Android phone or tablet screen of 320 to 3,840 px a side, no side more than 2.3 times the other."
     },
     "too-many-screenshots": {
-      "meaning": "A size has more screenshots than its store takes: 10 for each App Store size, 8 for Google Play phones.",
+      "meaning": "A size has more screenshots than its store takes: 10 for each App Store size, 8 for each Google Play one.",
       "fix": "Take fewer screens in the flow, or delete the extra files before the upload."
     },
     "image-too-large": {

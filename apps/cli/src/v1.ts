@@ -107,6 +107,56 @@ export interface WhoAmI {
   apps?: Array<{ id: string; name: string; platform: Platform; bundleId: string }>
 }
 
+/** Whether an app can be released, and the version and build number to give its next build. */
+export interface Preflight {
+  app: { id: string; name: string; platform: Platform; bundleId: string }
+  ready: boolean
+  version: string
+  build?: string
+  problems: Array<{ code: string; message: string }>
+  warnings: Array<{ code: string; message: string }>
+  release?: { id: string; version: string; waitsForBuild: boolean }
+  checkedAt?: string
+  url?: string
+}
+
+export interface PreflightQuery {
+  bundleId: string
+  platform?: Platform
+  version?: string
+}
+
+/** What a build is and what it holds, by name: never the file, nor what a name is given. */
+export interface CompareRequest extends Identity {
+  contents: {
+    parts: Partial<Record<'permissions' | 'usage' | 'entitlements' | 'background' | 'features' | 'abis' | 'extensions' | 'url-schemes' | 'libraries', string[]>>
+    minOs?: string
+    firebase?: { appId: string; bundleId?: string }
+  }
+}
+
+/** One thing that isn't as in the app's live build. */
+export interface ComparisonChange {
+  part: keyof CompareRequest['contents']['parts'] | 'min-os' | 'firebase'
+  change: 'added' | 'removed' | 'changed'
+  name?: string
+  from?: string
+  to?: string
+  look?: 'other-app' | 'declare'
+  of?: string
+  help?: string
+}
+
+/** A build against its app's live one; without `since` there was none to compare with. */
+export interface Comparison {
+  app: { id: string; name: string; platform: Platform; bundleId: string }
+  version: string
+  build: string
+  since?: { version: string; build: string }
+  changes: ComparisonChange[]
+  url?: string
+}
+
 /** A CI run's credential, for its OpenID Connect token. */
 export interface OidcCredential {
   token: string
@@ -123,17 +173,19 @@ export interface ScreenshotsRequest {
   files: Array<{ path: string; size: number; md5?: string }>
 }
 
-export type ScreenshotSize = 'iphone' | 'ipad' | 'android'
+/** What a screenshot is for: Google Play's tablets are 7-inch and 10-inch, iPhone Duo has two displays. */
+export type ScreenshotSize = 'iphone' | 'ipad' | 'android' | 'android-7' | 'android-10' | 'duo-outer' | 'duo-inner'
 
-/** One declared file: where to PUT it, the size it went to, or why it was left out. */
+/** One declared file: where to PUT it, the size it went to and the other language it is in, or why it was left out. */
 export interface ScreenshotSetFile {
   path: string
   upload?: Upload
   size?: ScreenshotSize
+  locale?: string
   skipped?: string
 }
 
-/** A screenshot folder's set: waiting for its files, or done with how many screenshots each size took. */
+/** A screenshot folder's set: waiting for its files, or done with how many screenshots each size took in the store page's own language. */
 export interface ScreenshotSet {
   id: string
   state: 'awaiting-upload' | 'done' | 'refused'
@@ -143,6 +195,9 @@ export interface ScreenshotSet {
   locale: string
   files: ScreenshotSetFile[]
   counts?: Partial<Record<ScreenshotSize, number>>
+  /** Done: how many files were taken as captures, for App Muster to make screenshots of, and how many as finished pictures. */
+  captures?: number
+  finished?: number
   url?: string
   createdAt: string
   completedAt?: string

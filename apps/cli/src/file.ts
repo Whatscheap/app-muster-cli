@@ -3,7 +3,7 @@ import { createReadStream } from 'node:fs'
 import { open, stat } from 'node:fs/promises'
 import type { Readable } from 'node:stream'
 import { readBuild, type RangeReader } from '@wlm/build-identity'
-import type { BuildFacts, BuildIdentity, Platform } from '@wlm/domain'
+import type { BuildContents, BuildFacts, BuildIdentity, Platform } from '@wlm/domain'
 
 /**
  * A build file on disk: its size, its identity (a few ranged reads), its MD5, each part's SHA-256 when it goes in
@@ -19,7 +19,7 @@ export async function sizeOf(path: string): Promise<{ size: number } | { folder:
     if (info.isDirectory()) return { folder: true }
     return { size: info.size }
   } catch {
-    return { problem: `${path} doesn't exist.` }
+    return { problem: `${path} doesn't exist. Check the path, and that the step that makes it ran first.` }
   }
 }
 
@@ -42,6 +42,13 @@ async function withReader<T>(path: string, size: number, read: (reader: RangeRea
 
 /** What the build says it is and what it says for the policy calendar (SDK, target API, native libraries). */
 export const buildOf = (path: string, size: number, platform?: Platform): Promise<{ identity: BuildIdentity; facts: BuildFacts }> => withReader(path, size, (reader) => readBuild(reader, platform))
+
+/** What the build says it is and what it holds, by name (`appmuster compare`). */
+export const contentsOf = (path: string, size: number): Promise<{ identity: BuildIdentity; contents: BuildContents }> =>
+  withReader(path, size, async (reader) => {
+    const { identity, contents } = await readBuild(reader)
+    return { identity, contents: await contents() }
+  })
 
 /** The file's MD5 and, given a part size, each part's SHA-256: one pass, a megabyte at a time. */
 export async function digestsOf(path: string, partSize?: number): Promise<{ md5: string; sha256: string[] }> {

@@ -81,13 +81,15 @@ const PLAY_DECLARATION_QUESTIONS = [
     app("health", "health", "Does it have health features?", { options: YES_NO$1, defaultValue: "false" }),
     app("advertising-id", "advertising-id", "Does it use the advertising ID?", { options: YES_NO$1, defaultValue: "false" })
 ];
+const isAsked = (q, valueOf) => !q.when || valueOf(q.when.questionId) === q.when.value;
 const SHEET_NAME = {
     "age-rating": "Age rating",
     "app-privacy": "App Privacy",
     "export-compliance": "Export compliance",
     "data-safety": "Data safety",
     iarc: "Content ratings",
-    "app-content": "App content"
+    "app-content": "App content",
+    "app-compliance": "App Compliance"
 };
 const LEVELS = [
     { value: "NONE", label: "None" },
@@ -118,6 +120,7 @@ const AGE_RATING = [
     ["userGeneratedContent", "User-generated content", "yes-no"],
     ["messagingAndChat", "Messaging and chat", "yes-no"],
     ["socialMedia", "Social media", "yes-no"],
+    ["socialMediaAgeRestricted", "Social media disabled for users under 13", "yes-no", "socialMedia"],
     ["sharedLocation", "Shares location with other people", "yes-no"],
     ["advertising", "Advertising", "yes-no"],
     ["parentalControls", "Parental controls", "yes-no"],
@@ -153,9 +156,14 @@ const PRIVACY_OPTIONS = [
     { value: "collected", label: "Collected, linked or not still to say" },
     { value: "collected-tracking", label: "Collected, used for tracking, linked or not still to say" }
 ];
+const DECLARATIONS = [
+    ["MEDICAL_DEVICE", "medical-device", "Regulated medical device", "Registered or cleared as one in the EU, the UK or the US"],
+    ["AIGENERATEFD1DE", "ai-content", "AI-generated or synthetic content", "Chatbots, image or video generation, voice or face changes in China mainland"],
+    ["SECURITYASF395E", "security-assessment", "Security assessment", "AI-generated content or end-to-end encrypted messaging in China mainland"]
+];
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const COMPLIANCE_QUESTIONS = [
-    ...AGE_RATING.map(([key, text, kind]) => ({
+    ...AGE_RATING.map(([key, text, kind, onYes]) => ({
         id: `age-rating.${key}`,
         sheet: "age-rating",
         store: "apple",
@@ -163,7 +171,8 @@ const COMPLIANCE_QUESTIONS = [
         key,
         text,
         options: kind === "level" ? LEVELS : YES_NO,
-        defaultValue: kind === "level" ? "NONE" : "false"
+        defaultValue: kind === "level" ? "NONE" : "false",
+        ...onYes ? { when: { questionId: `age-rating.${onYes}`, value: "true" } } : {}
     })),
     {
         id: "export-compliance.non-exempt",
@@ -172,13 +181,30 @@ const COMPLIANCE_QUESTIONS = [
         delivery: "api",
         key: "usesNonExemptEncryption",
         text: "Uses its own encryption (not just HTTPS)?",
-        options: YES_NO,
-        defaultValue: "false"
+        options: YES_NO
     },
     ...PRIVACY_TYPES.flatMap(([group, types]) => types.map((text) => ({ id: `app-privacy.${slug(text)}`, sheet: "app-privacy", store: "apple", delivery: "console", group, text, options: PRIVACY_OPTIONS, defaultValue: "not-collected" }))),
+    ...DECLARATIONS.map(([key, id, text, about]) => ({ id: `app-compliance.${id}`, sheet: "app-compliance", store: "apple", delivery: "api", key, text, about, options: YES_NO })),
     ...PLAY_DECLARATION_QUESTIONS
 ];
-const CAPTURE_MAX_BYTES = 25 * 1024 * 1024;
+const AGE_RATING_QUESTIONS = COMPLIANCE_QUESTIONS.filter((q) => q.sheet === "age-rating");
+function ageRatingRuledOut(valueOf) {
+    const said = ageRatingSaid(valueOf);
+    return AGE_RATING_QUESTIONS.filter((q) => q.when && said(q.when.questionId) !== void 0 && !isAsked(q, said));
+}
+const ageRatingSaid = (valueOf) => (id) => {
+    const value = valueOf(AGE_RATING_QUESTIONS.find((q) => q.id === id).key);
+    return value === null || value === void 0 ? void 0 : String(value);
+};
+const SCREENSHOT_SIZES = {
+    iphone: { width: 1320, height: 2868, label: "iPhone 6.9\u2033" },
+    ipad: { width: 2064, height: 2752, label: "iPad 13\u2033" },
+    android: { width: 1080, height: 1920, label: "Android phone" },
+    "android-7": { width: 1152, height: 2048, label: "Android tablet 7\u2033" },
+    "android-10": { width: 1440, height: 2560, label: "Android tablet 10\u2033" },
+    "duo-outer": { width: 1398, height: 2034, label: "iPhone Duo outer display" },
+    "duo-inner": { width: 2007, height: 2853, label: "iPhone Duo inner display" }
+};
 const APPLE_CATEGORIES = [
     { id: "HEALTH_AND_FITNESS", label: "Health & Fitness" },
     { id: "LIFESTYLE", label: "Lifestyle" },
@@ -241,6 +267,10 @@ function ageRatingValues(declaration) {
         return [{ questionId: question.id, value, known: question.options.some((o) => o.value === value) }];
     });
 }
+function ageRatingAnswersFrom(declaration) {
+    const ruledOut = new Set(ageRatingRuledOut((key) => declaration?.[key]).map((q) => q.id));
+    return ageRatingValues(declaration).flatMap(({ questionId, value, known }) => known && !ruledOut.has(questionId) ? [{ questionId, value }] : []);
+}
 function ageRatingAnswered(declaration, questionId) {
     const found = ageRatingValues(declaration).find((v) => v.questionId === questionId);
     if (!found || found.value.trim() === "")
@@ -263,7 +293,7 @@ const REQUIREMENT_PLACES = {
 };
 const placeOf = (def) => !def.check && def.place && REQUIREMENT_PLACES[def.place]?.store === def.store ? def.place : void 0;
 const deadlineCheckInfo = (type) => DEADLINE_CHECK_TYPES.find((t) => t.type === type);
-const refusesSubmissions = (def) => !def.hurtsLiveApps && !!def.check && !!deadlineCheckInfo(def.check.type)?.refusedBy?.[def.store];
+const refusesSubmissions = (def) => !def.hurtsLiveApps && !def.tookWithout && !!def.check && !!deadlineCheckInfo(def.check.type)?.refusedBy?.[def.store];
 const permissionName = (p) => p.trim().replace(/^android\.permission\./, "");
 const questionOf$1 = (id) => COMPLIANCE_QUESTIONS.find((q) => q.id === id);
 function checkReadsBuild(check) {
@@ -319,14 +349,25 @@ function sixteenKb(facts) {
         return void 0;
     return { applies: true, met: false, reason: "Has native libraries", found: n ? `has ${n} ${n === 1 ? "library" : "libraries"} without 16 KB support` : "packs its libraries without 16 KB alignment" };
 }
+function storeAnswer(questionId, subject) {
+    const sheet = questionOf$1(questionId)?.sheet;
+    const sent = subject.deliveries.find((d) => d.appId === subject.appId && d.sheet === sheet && d.answers);
+    const page = sheet === "age-rating" && subject.page?.ageRating && Object.keys(subject.page.ageRating).length && subject.page.readAt >= (sent?.at ?? "") ? subject.page.ageRating : void 0;
+    const value = (page ? ageRatingAnswersFrom(page) : sent?.answers ?? []).find((a) => a.questionId === questionId)?.value;
+    const answered = page ? ageRatingAnswered(page, questionId) : sent ? !!value?.trim() : void 0;
+    return { ...answered === void 0 ? {} : { answered }, ...value === void 0 ? {} : { value } };
+}
 function answersInStore(questionIds, subject) {
     const missing = [];
     let unknown = false;
     for (const id of questionsAsked(questionIds)) {
         const q = questionOf$1(id);
-        const sent = q && subject.deliveries.find((d) => d.appId === subject.appId && d.sheet === q.sheet && d.answers);
-        const page = q?.sheet === "age-rating" && subject.page?.ageRating && Object.keys(subject.page.ageRating).length && subject.page.readAt >= (sent?.at ?? "") ? subject.page.ageRating : void 0;
-        const answered = page ? ageRatingAnswered(page, id) : sent ? sent.answers.some((a) => a.questionId === id && a.value.trim() !== "") : void 0;
+        const valueOf = (questionId) => storeAnswer(questionId, subject).value;
+        if (q?.when && !isAsked(q, valueOf)) {
+            unknown ||= !valueOf(q.when.questionId);
+            continue;
+        }
+        const { answered } = storeAnswer(id, subject);
         if (answered === void 0)
             unknown = true;
         else if (!answered)
@@ -381,6 +422,10 @@ function conditionText(c) {
     const where = q ? `${SHEET_NAME[q.sheet]}: ${q.text}` : c.questionId;
     return `${where} is ${c.values.map((v) => optionLabel(c.questionId, v)).join(" or ")}`;
 }
+const CAPTURE_MAX_BYTES = 25 * 1024 * 1024;
+({
+    screenshot: { exact: Object.values(SCREENSHOT_SIZES).map(({ width, height }) => [width, height]) }
+});
 const BUILD_READ_ERRORS = {
     "not-a-zip": {
         meaning: "The file isn't a ZIP archive, so it isn't an IPA or an AAB.",
@@ -443,10 +488,11 @@ function partLength(fileSize, partSize, n) {
     return n < count ? partSize : fileSize - partSize * (count - 1);
 }
 const UPLOAD_TOKEN_PREFIX = "amu_";
+const READ_TOKEN_PREFIX = "amr_";
 const BASE62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 const BODY_LENGTH = 30;
 const CHECKSUM_LENGTH = 6;
-const TOKEN_PATTERN = new RegExp(`^${UPLOAD_TOKEN_PREFIX}[0-9A-Za-z]{${BODY_LENGTH + CHECKSUM_LENGTH}}$`);
+const TOKEN_PATTERN = new RegExp(`^(?:${UPLOAD_TOKEN_PREFIX}|${READ_TOKEN_PREFIX})[0-9A-Za-z]{${BODY_LENGTH + CHECKSUM_LENGTH}}$`);
 const CRC_TABLE = (() => {
     const table = [];
     for (let n = 0; n < 256; n++) {
@@ -485,12 +531,13 @@ const UPLOAD_ERRORS = {
     "token-unknown": { status: 401, meaning: "No workspace has this token.", fix: "Create a token in Integrations \u203A Upload tokens and put it in the CI secret." },
     "token-revoked": { status: 401, meaning: "The token was revoked.", fix: "Create a new token and put it in the CI secret." },
     "token-expired": { status: 401, meaning: "The token expired.", fix: "Create a new token and put it in the CI secret." },
+    "wrong-token": { status: 403, meaning: "The token isn't for this call: an upload token uploads builds, and a read token reads where your apps stand.", fix: "Create an upload token in Integrations \u203A Upload tokens, or a read token in Integrations \u203A API." },
     "workspace-suspended": { status: 403, meaning: "The workspace is suspended, so its tokens upload nothing.", fix: "Contact support." },
     "bad-request": { status: 400, meaning: "The request isn't what the API takes.", fix: "Check the call against the API description (/api/v1/openapi.json)." },
     "too-large": { status: 413, meaning: "The file is over the most an upload takes: 4.995 GiB in one PUT, 16 GiB in parts.", fix: "Leave debug symbols and unused assets out of the build, or send it with the CLI, which sends large files in parts." },
     "oidc-invalid": { status: 401, meaning: "The CI's OpenID Connect token isn't valid: its signature, issuer, audience or expiry.", fix: "Ask the CI for a token with the audience app-muster, in the same job, just before the upload." },
     "oidc-refused": { status: 403, meaning: "The CI run can't upload without a token: the repository, its branch or the workflow isn't one that may.", fix: "Upload from the default branch, a protected branch or a tag of a repository connected to App Muster, with uploads without a token on." },
-    "app-not-allowed": { status: 403, meaning: "This credential uploads only the apps of its repository, and this build isn't one, or didn't say which it is.", fix: "Declare the bundleId of an app whose code is in the repository (Repositories ties a brand to its app), or upload with an upload token." },
+    "app-not-allowed": { status: 403, meaning: "This credential is only for the apps of its repository, and this one isn't, or the build didn't say which it is.", fix: "Declare the bundleId of an app whose code is in the repository (Repositories ties a brand to its app), or upload with an upload token." },
     "not-your-upload": { status: 403, meaning: "Another token or CI run started this upload.", fix: "Declare the build again: it starts its own." },
     "upload-expired": { status: 410, meaning: "The upload ran out of time (24 hours).", fix: "Declare the build again." },
     "part-mismatch": { status: 422, meaning: "The part's bytes aren't the SHA-256 declared for it: it changed on the way.", fix: "Send the part again." },
@@ -501,7 +548,7 @@ const UPLOAD_ERRORS = {
     "rate-limited": { status: 429, meaning: "Too many tries from this address or account.", fix: "Wait the time in Retry-After, then try again." },
     "part-in-progress": { status: 429, meaning: "Another request is sending this part now.", fix: "Wait the time in Retry-After, then send the part again if the build still lists it as missing." },
     "parts-missing": { status: 422, meaning: "Not every part of the file was sent yet.", fix: "Send the parts the declare call lists as missing, then complete again." },
-    "not-found": { status: 404, meaning: "There is no such upload in this workspace.", fix: "Use the id the declare call answered with, and a token of the same workspace." },
+    "not-found": { status: 404, meaning: "There is no such upload or app in this workspace.", fix: "Use the id the declare call answered with, or the app\u2019s id from the list of apps, and a token of the same workspace." },
     "unknown-app": { status: 409, meaning: "No app in the workspace has this bundle ID or package name on this platform.", fix: "Add the app to App Muster, or check the bundle ID the build was made with." },
     "build-taken": { status: 409, meaning: "Another file was uploaded with this build number.", fix: "Raise the build number (CFBundleVersion or versionCode) and build again." },
     "not-above-live": { status: 409, meaning: "The version or build number isn't above the one live in the store, so the store can never take it.", fix: "Raise the version (iOS) or the version code (Android) above the live one and build again." },
@@ -509,15 +556,55 @@ const UPLOAD_ERRORS = {
     "size-mismatch": { status: 422, meaning: "The uploaded file isn't the size that was declared.", fix: "Declare the exact size of the file you upload." },
     "md5-mismatch": { status: 422, meaning: "The uploaded file's MD5 isn't the one that was declared: it changed on the way.", fix: "Upload the file again." },
     "identity-mismatch": { status: 422, meaning: "The file's bundle ID, version or build number isn't what was declared.", fix: "Declare what the build says, or build again with the right values." },
-    "no-brand": { status: 409, meaning: "The app isn't part of a brand set up in App Muster, so it has no Prepare for review to take screenshots.", fix: "Upload screenshots for apps added with Add app. Change the screenshots of an app already in the stores in the store\u2019s console." },
-    "no-screenshots": { status: 422, meaning: "None of the files is a screenshot in the store listing's language.", fix: "Upload the folder Maestro or fastlane wrote, with the screenshots in a folder named after the listing\u2019s language, such as en-US." },
+    "page-not-read": { status: 409, meaning: "App Muster hasn't read the store page of this app yet, so it doesn't know which languages the page has.", fix: "Open the app in App Muster, choose Read from the App Store or Read from Google Play on its Store listing tab, then upload again." },
+    "no-icons": { status: 404, meaning: "The app has no icons for its project in App Muster yet.", fix: "Make the app\u2019s icon in App Muster, then try again." },
+    "no-screenshots": { status: 422, meaning: "None of the files is a screenshot in a language of the app\u2019s store page.", fix: "Upload the folder Maestro or fastlane wrote, with the screenshots in a folder named after a language of the store page, such as en-US." },
+    "none-taken": { status: 422, meaning: "None of the screenshots was taken: every one was left out, for the reasons the message counts.", fix: "Upload them in the number the store takes, in languages the store page has, its own language included." },
     "not-a-screenshot": { status: 422, meaning: "A file named as a PNG or JPEG isn't one.", fix: "Upload the files the tool wrote, unchanged." },
-    "wrong-size": { status: 422, meaning: "A screenshot isn't a size its store takes.", fix: "Capture on a simulator App Store Connect lists in its screenshot specifications, or an Android phone screen of 320 to 3,840 px a side." },
-    "too-many-screenshots": { status: 422, meaning: "A size has more screenshots than its store takes: 10 for each App Store size, 8 for Google Play phones.", fix: "Take fewer screens in the flow, or delete the extra files before the upload." },
+    "wrong-size": { status: 422, meaning: "A screenshot isn't a size its store takes.", fix: "Capture on a simulator App Store Connect lists in its screenshot specifications, or an Android phone or tablet screen of 320 to 3,840 px a side, no side more than 2.3 times the other." },
+    "too-many-screenshots": { status: 422, meaning: "A size has more screenshots than its store takes: 10 for each App Store size, 8 for each Google Play one.", fix: "Take fewer screens in the flow, or delete the extra files before the upload." },
     "image-too-large": { status: 413, meaning: `A screenshot is over ${CAPTURE_MAX_BYTES / 1024 ** 2} MiB, the most one capture takes.`, fix: "Upload the PNG or JPEG the simulator or emulator wrote, at its own size." },
     "not-set-up": { status: 503, meaning: "Uploads aren't set up on this server.", fix: "Contact support." },
     "try-again": { status: 503, meaning: "Something failed on our side before the call finished. The upload is kept.", fix: "Call again in a minute." }
 };
+const MAX_BUILD_NAMES = 2000;
+const MAX_BUILD_NAME = 300;
+function fitContents(contents) {
+    const parts = Object.entries(contents.parts).map(([part, names]) => [part, names.filter(Boolean)]).filter(([, names]) => names.length <= MAX_BUILD_NAMES && names.every((n) => n.length <= MAX_BUILD_NAME));
+    return { ...contents, parts: Object.fromEntries(parts) };
+}
+const CHANGE_SECTIONS = ["other-app", "declare", "removed", "changed", "added", "libraries"];
+const CHANGE_SECTION_TITLE = {
+    "other-app": "Another app\u2019s Firebase config",
+    declare: "To declare in Play Console",
+    removed: "Gone",
+    changed: "Changed",
+    added: "New",
+    libraries: "Libraries"
+};
+const changeSection = ({ look, part, change }) => look ?? (part === "libraries" ? "libraries" : change);
+const bySection = (changes) => CHANGE_SECTIONS.flatMap((section) => {
+    const mine = changes.filter((c) => changeSection(c) === section);
+    return mine.length ? [{ section, changes: mine }] : [];
+});
+const PART_NAME = {
+    permissions: "Permission",
+    usage: "Asks to use",
+    entitlements: "Capability",
+    background: "Background mode",
+    features: "Required feature",
+    abis: "Processor",
+    extensions: "Extension",
+    "url-schemes": "URL scheme",
+    libraries: "Library",
+    "min-os": "Lowest version it runs on",
+    firebase: "Firebase app"
+};
+function changeWords({ part, name, from, to, of }) {
+    const values = from !== void 0 && to !== void 0 ? `${from} to ${to}` : to ?? from;
+    const which = of ?? (part === "libraries" ? [name, values].filter(Boolean).join(" ") : part === "permissions" && name ? permissionName(name) : name ?? values);
+    return { what: PART_NAME[part], ...which ? { which } : {} };
+}
 const PLAY_PERSONAL_TESTING_CUTOFF = "2023-11-13";
 const READINESS_RESULT_LABEL = {
     pass: "Pass",
@@ -715,4 +802,4 @@ function readinessExitCode(report) {
 }
 const CI_OIDC_AUDIENCE = "app-muster";
 const GITLAB_ID_TOKEN_VARIABLE = "APP_MUSTER_ID_TOKEN";
-export { BUILD_READ_ERRORS, CI_OIDC_AUDIENCE, GITLAB_ID_TOKEN_VARIABLE, MULTIPART_FROM_BYTES, READINESS_EXIT, READINESS_QUESTIONS, READINESS_RESULT_LABEL, UPLOAD_ERRORS, UPLOAD_PART_BYTES, partLength, publicDeadlinesFrom, readinessExitCode, readinessReport, uploadTokenFormatProblem };
+export { BUILD_READ_ERRORS, CHANGE_SECTION_TITLE, CI_OIDC_AUDIENCE, GITLAB_ID_TOKEN_VARIABLE, MULTIPART_FROM_BYTES, READINESS_EXIT, READINESS_QUESTIONS, READINESS_RESULT_LABEL, UPLOAD_ERRORS, UPLOAD_PART_BYTES, bySection, changeWords, fitContents, partLength, publicDeadlinesFrom, readinessExitCode, readinessReport, uploadTokenFormatProblem };

@@ -7,9 +7,9 @@ import type { ApiError, Platform, ScreenshotSet } from './v1.ts'
 
 /**
  * `appmuster upload <folder> --app <bundle id>`: the screenshots Maestro or fastlane wrote into a folder, to the
- * brand's Prepare for review › Images. Every PNG and JPEG in it is declared by its path; App Muster answers which ones
- * it takes (the store listing's language, phone and tablet sizes, no framed copies), the CLI PUTs those, then
- * completes. The same token and presigned PUTs as builds.
+ * brand's Prepare for review › Images or a live app's store listing. Every PNG and JPEG in it is declared by its path;
+ * App Muster answers which ones it takes (the store page's languages, phone and tablet sizes, a framed copy instead of
+ * its capture), the CLI PUTs those, then completes. The same token and presigned PUTs as builds.
  */
 
 /** What one folder came to: its set, or what refused it. */

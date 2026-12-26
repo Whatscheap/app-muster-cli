@@ -1,5 +1,5 @@
 import type { BuildFacts, BuildIdentity } from '@wlm/domain'
-import { readManifest, readManifestFacts } from './aapt2-manifest.ts'
+import { readManifest, readManifestFacts, type ManifestFacts } from './aapt2-manifest.ts'
 import { zipUnder16k } from './bundle-config.ts'
 import { ELF_PROBE_SIZE, fitsPages, programHeadersEnd, relroFits } from './elf.ts'
 import { fail } from './errors.ts'
@@ -88,20 +88,27 @@ async function nativeLibs(reader: RangeReader, entries: readonly ZipEntry[], max
   return { count: libs.length, unaligned, ...(relro.length ? { relro } : {}), ...(zip ? { zipUnder16k: true as const } : {}) }
 }
 
+/** What the manifest says beside the identity; undefined when a child element can't be read, which refuses no build. */
+export function manifestFactsOf(manifest: Uint8Array): ManifestFacts | undefined {
+  try {
+    return readManifestFacts(manifest)
+  } catch {
+    return undefined
+  }
+}
+
 /**
  * What an AAB says about the policy calendar's requirements; what can't be read is left out, never an error. At most
  * `maxLibs` native libraries are read.
  */
 export async function aabFacts(reader: RangeReader, entries: readonly ZipEntry[], manifest: Uint8Array, maxLibs = MAX_NATIVE_LIBS): Promise<BuildFacts> {
   const facts: BuildFacts = {}
-  try {
-    const m = readManifestFacts(manifest)
+  const m = manifestFactsOf(manifest)
+  if (m) {
     if (m.targetSdk !== undefined) facts.targetSdk = m.targetSdk
     if (m.minSdk !== undefined) facts.minSdk = m.minSdk
     if (m.notPhone) facts.notPhone = true
     facts.permissions = m.permissions
-  } catch {
-    // The identity came from the same manifest; a child element we can't read leaves those facts out.
   }
   const libs = await nativeLibs(reader, entries, maxLibs)
   if (libs) facts.nativeLibs = libs
